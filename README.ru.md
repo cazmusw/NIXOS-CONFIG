@@ -14,6 +14,7 @@ settings/                 списки приложений, XML и INI рабо
 versions/                 выбор источников и закрепление версий
   packages.nix            каждый пакет: источник и атрибут
   craft.nix               версии и SHA256 пяти Craft-приложений
+  idea.nix                версия и SHA256 IntelliJ IDEA Ultimate
   labwc.nix               версия и хеш исходников Labwc
   system.nix              семейство ядра и ветка драйвера NVIDIA
 overlays/                 применение выбора пакетов
@@ -84,6 +85,9 @@ firefox = { source = "stable"; attribute = "firefox-esr"; };
 
 Для Craft меняй `version` и `sha256` в соответствующей записи `versions/craft.nix`.
 URL AppImage строится автоматически. После обновления проверь запуск приложения.
+
+IntelliJ IDEA Ultimate использует официальный архив JetBrains для Linux x86_64.
+При обновлении меняй `version`, `sha256` и `buildNumber` в `versions/idea.nix`.
 
 Ядро и NVIDIA настраиваются в `versions/system.nix`. Драйвер выбирается из
 пакетов выбранного ядра, чтобы сохранить соответствие модулей.

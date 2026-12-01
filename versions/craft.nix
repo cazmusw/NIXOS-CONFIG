@@ -3,15 +3,15 @@
     {
       name = "deckcraft";
       title = "DeckCraft";
-      version = "0.18.1";
-      sha256 = "68df9f040d3f6c4ce4a904aadec633961fa199248f0a1aa366fa64597ae09867";
+      version = "0.20.0";
+      sha256 = "55343fb3b2dcb1ffca35623b0f8321cdee59639edfad2c66a30bfba960058ed0";
       category = "Office";
     }
     {
       name = "gridcraft";
       title = "GridCraft";
-      version = "0.19.1";
-      sha256 = "5b1ce10ad6c7a2d389249dfd259010014a85fce1aa42c627fc4cda571671e221";
+      version = "0.20.0";
+      sha256 = "1dbbf8f11a7a3af6dff2b7d094107a26e2ff2a5014d5fb9a9553707c0f1d2235";
       category = "Office";
     }
     {
@@ -31,8 +31,8 @@
     {
       name = "pdfcraft";
       title = "PdfCraft";
-      version = "0.21.1";
-      sha256 = "730276cda9addb3d48f26c602686d18fc5bc0ebe360a60a2f522d70cfd428d21";
+      version = "0.23.1";
+      sha256 = "381dbb3e499b137d08707fa57aa62c95ef8ef53ca286a4a408cb07a0c09de233";
       category = "Office";
     }
   ]
