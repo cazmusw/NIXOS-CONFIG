@@ -12,7 +12,6 @@
   unzip = { source = "stable"; };
   alacritty = { source = "stable"; };
   fuzzel = { source = "stable"; };
-  mako = { source = "stable"; };
   swaylock = { source = "stable"; };
   swayidle = { source = "stable"; };
   swaybg = { source = "stable"; };

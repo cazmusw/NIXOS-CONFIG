@@ -2,7 +2,7 @@
 # Every name has a corresponding entry in versions/packages.nix.
 {
   terminal = [ "git" "nano" "curl" "pciutils" "htop" "jq" "zip" "unzip" ];
-  desktop = [ "alacritty" "fuzzel" "mako" "swaylock" "swayidle" "swaybg"
+  desktop = [ "alacritty" "fuzzel" "swaylock" "swayidle" "swaybg"
     "xwayland" "wl-clipboard" "brightnessctl" "pavucontrol" "libnotify" "xdg-utils" ];
   internet = [ "firefox" "ayugram-desktop" "discord" ];
   remote = [ "xpipe" ];

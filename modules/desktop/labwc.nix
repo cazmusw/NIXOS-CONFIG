@@ -7,7 +7,6 @@
 
   environment.etc."xdg/labwc/autostart".text = ''
     ${pkgs.uwsm}/bin/uwsm finalize
-    ${pkgs.uwsm}/bin/uwsm app -s b -- ${pkgs.mako}/bin/mako &
     ${pkgs.uwsm}/bin/uwsm app -s b -- ${pkgs.swaybg}/bin/swaybg -c '#1e1e2e' &
   '';
 

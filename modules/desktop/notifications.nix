@@ -5,11 +5,9 @@ let
   warning = pkgs.writeShellApplication {
     name = unit;
     runtimeInputs = [ pkgs.gawk pkgs.coreutils pkgs.libnotify ];
-    text = builtins.readFile ../../settings/mako/memory-warning.sh;
+    text = builtins.readFile ../../settings/notifications/memory-warning.sh;
   };
 in {
-  environment.etc."xdg/mako/config".source = ../../settings/mako/config;
-
   systemd.user.services.${unit} = {
     description = "Warn when the system is low on available RAM";
     after = [ session ];
