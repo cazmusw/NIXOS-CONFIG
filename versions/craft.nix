@@ -17,8 +17,8 @@
     {
       name = "wordcraft";
       title = "WordCraft";
-      version = "0.18.1";
-      sha256 = "bbc5c15b06d4403cfd5a59475bdf9264a49c2bcf1f92d123311b50a9dce3c888";
+      version = "0.19.1";
+      sha256 = "10176ffa8b8b4e0d298516c656b201959bb8280444f059d7b8838b6a691590de";
       category = "Office";
     }
     {
