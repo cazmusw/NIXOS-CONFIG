@@ -25,7 +25,7 @@ let
   xpipe = versions.packages.xpipe or {};
   selected =
   (builtins.mapAttrs resolve versions.packages) // lib.optionalAttrs (versions.labwc.version != null) {
-    labwc = (resolve "labwc" versions.packages.labwc).overrideAttrs (_: {
+    labwc = (resolve "labwc" versions.packages.labwc).overrideAttrs (old: {
       inherit (versions.labwc) version;
       src = sources.nixpkgs-unstable.fetchFromGitHub {
         owner = "labwc";
@@ -33,6 +33,9 @@ let
         tag = versions.labwc.version;
         inherit (versions.labwc) hash;
       };
+      patches = (old.patches or [ ]) ++ lib.optionals (versions.labwc.version == "0.20.3") [
+        "${inputs.vibeshell.outPath}/patches/labwc-force-close.patch"
+      ];
     });
   } // lib.optionalAttrs (xpipe ? archiveHash) {
     xpipe = (resolve "xpipe" xpipe).overrideAttrs (old: {
