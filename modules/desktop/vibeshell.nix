@@ -26,6 +26,7 @@ let
 in
 {
   environment.systemPackages = [ vibeshell ];
+  services.dbus.packages = [ vibeshell ];
 
   xdg.mime = {
     enable = true;
