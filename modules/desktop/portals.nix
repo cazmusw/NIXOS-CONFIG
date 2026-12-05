@@ -1,4 +1,4 @@
-{ config, pkgs, ... }: {
+{ pkgs, vibeshell, ... }: {
   xdg.portal = {
     enable = true;
 
@@ -16,8 +16,8 @@
 
     settings.screencast = {
       max_fps = 60;
-      chooser_type = "simple";
-      chooser_cmd = "${pkgs.slurp}/bin/slurp -f 'Monitor: %o' -or";
+      chooser_type = "dmenu";
+      chooser_cmd = "exec ${vibeshell}/bin/mosaic-share-picker --portal";
     };
   };
 }
