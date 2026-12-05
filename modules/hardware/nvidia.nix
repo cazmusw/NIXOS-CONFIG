@@ -9,6 +9,6 @@ in {
     nvidiaSettings = true;
     powerManagement.enable = true;
     # Driver modules match the selected stock kernel.
-    package = config.boot.kernelPackages.nvidiaPackages.${versions.system.nvidiaDriver};
+    package = config.boot.kernelPackages.nvidiaPackages.mkDriver versions.system.nvidiaDriver;
   };
 }
