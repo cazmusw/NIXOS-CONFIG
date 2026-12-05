@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install this directory as /etc/nixos; build first, activate last.
+# Install as /etc/nixos and refresh the running Mosaic services separately.
 set -Eeuo pipefail
 
 ETC_DIR=/etc
@@ -11,7 +11,7 @@ case "${1:-}" in
   --check) mode=check ;;
   -h|--help)
     printf '%s\n' 'Использование: sudo bash install.sh [--check]' \
-      'Без аргументов: сборка, резервная копия /etc/nixos, установка и переключение.' \
+      'Без аргументов: установка поколения для следующей загрузки и обновление VibeShell в текущем сеансе.' \
       '--check: только сборка, без изменения /etc/nixos; sudo не обязателен.'
     exit 0 ;;
   *) printf 'Неизвестный аргумент: %s\n' "$1" >&2; exit 2 ;;
@@ -49,8 +49,7 @@ success=0
 cleanup() {
   local status=$?
   trap - EXIT INT TERM HUP
-  # Restore config files if publishing or activation failed. A failed switch can
-  # have changed services/profile already; report the separate system rollback.
+  # Restore config files if publishing or preparing the boot generation failed.
   if [[ "$mode" == install && "$success" == 0 && "$new_installed" == 1 ]]; then
     local failed_dir
     failed_dir=$(mktemp -d "$ETC_DIR/nixos.failed.XXXXXXXX")
@@ -59,7 +58,7 @@ cleanup() {
     else
       printf 'Не удалось переместить новый конфиг. Резервная копия: %s\n' "$backup_dir" >&2
     fi
-    printf 'Если переключение частично применилось, выполни: sudo nixos-rebuild switch --rollback\n' >&2
+    printf 'Для отката загрузочного поколения: sudo nixos-rebuild boot --rollback\n' >&2
   fi
   if [[ "$success" == 0 && "$old_moved" == 1 ]]; then
     if [[ ! -e "$ETC_DIR/nixos" && ! -L "$ETC_DIR/nixos" ]] && mv -T -- "$backup_dir" "$ETC_DIR/nixos"; then
@@ -82,8 +81,8 @@ mkdir -- "$work_dir/config"
 cp -a -- "$SOURCE_DIR/." "$work_dir/config/"
 flake="path:$work_dir/config#nixosConfigurations.nixos.config.system.build.toplevel"
 printf 'Сборка конфигурации nixos…\n'
-nix --extra-experimental-features 'nix-command flakes' build \
-  "$flake" --no-link --no-update-lock-file --print-build-logs
+system=$(nix --extra-experimental-features 'nix-command flakes' build \
+  "$flake" --no-link --no-update-lock-file --print-build-logs --print-out-paths --max-jobs 1 --cores 2)
 
 if [[ "$mode" == check ]]; then
   printf 'Сборка успешна. /etc/nixos не изменён, система не переключалась.\n'
@@ -107,8 +106,20 @@ fi
 mv -T -- "$stage_dir" "$ETC_DIR/nixos"
 stage_dir=''
 new_installed=1
-printf 'Применение конфигурации…\n'
-nixos-rebuild switch --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file
+printf 'Подготовка поколения для следующей загрузки…\n'
+nixos-rebuild boot --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file --max-jobs 1 --cores 2
 success=1
-printf 'Настройки установлены в %s/nixos и применены.\n' "$ETC_DIR"
+printf 'Настройки установлены в %s/nixos для следующей загрузки.\n' "$ETC_DIR"
 [[ -z "$backup_dir" ]] || printf 'Предыдущие файлы: %s\n' "$backup_dir"
+
+if [[ -n ${SUDO_USER:-} && ${SUDO_USER} != root ]]; then
+  runtime="/run/user/$(id -u -- "$SUDO_USER")"
+  if [[ -S "$runtime/bus" ]]; then
+    if ! runuser -u "$SUDO_USER" -- env XDG_RUNTIME_DIR="$runtime" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus" \
+      bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
+      printf 'Загрузочное поколение готово. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
+      exit 1
+    fi
+  fi
+fi

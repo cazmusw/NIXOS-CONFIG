@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -24,14 +25,52 @@ class InstallerTests(unittest.TestCase):
         (self.source / 'flake.lock').write_text('{}')
         (self.source / 'new.nix').write_text('new settings')
         script = INSTALLER.read_text().replace('ETC_DIR=/etc', f'ETC_DIR={shlex_quote(str(self.etc))}').replace('LOCK_FILE=/run/nixos-config-install.lock', f'LOCK_FILE={shlex_quote(str(self.root / "lock"))}')
+        script = script.replace('runtime="/run/user/', 'runtime="$TEST_RUNTIME/')
         (self.source / 'install.sh').write_text(script)
+        shutil.copy(INSTALLER.with_name('restart-mosaic.sh'), self.source)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        self.env = dict(os.environ, PATH=str(self.bin)+':'+os.environ['PATH'], TEST_LOG=str(self.root / 'commands'), TMPDIR=str(self.root))
+        self.env = dict(os.environ, PATH=str(self.bin)+':'+os.environ['PATH'], TEST_LOG=str(self.root / 'commands'), TMPDIR=str(self.root), SUDO_USER="")
+        self.runtime = self.root / 'runtime' / '0'
+        self.runtime.mkdir(parents=True)
+        self.env['TEST_RUNTIME'] = str(self.runtime.parent)
+        self.system = self.root / 'system'
+        (self.system / 'sw/bin').mkdir(parents=True)
+        self.env['TEST_SYSTEM'] = str(self.system)
+        for name in ('mosaic-services', 'mosaic-shell'):
+            (self.system / 'sw/bin' / name).touch(mode=0o755)
         self.command('id', 'echo 0')
         self.command('chown', 'exit 0')
-        self.command('nix', 'printf "build\\n" >> "$TEST_LOG"; exit "${BUILD_FAILURE:-0}"')
-        self.command('nixos-rebuild', 'printf "activate\\n" >> "$TEST_LOG"; exit "${ACTIVATION_FAILURE:-0}"')
+        self.command('nix', 'printf "build\\n" >> "$TEST_LOG"; printf "%s\\n" "$TEST_SYSTEM"; exit "${BUILD_FAILURE:-0}"')
+        self.command('nixos-rebuild', 'printf "%s\\n" "$1" >> "$TEST_LOG"; exit "${ACTIVATION_FAILURE:-0}"')
+        self.command('runuser', 'shift 3; exec "$@"')
+        self.command('systemctl', r"""
+shift
+printf '%s\n' "$*" >> "$TEST_LOG"
+case "$1" in
+  is-active) exit "${INACTIVE:-0}" ;;
+  show)
+    unit=$4
+    override="$XDG_RUNTIME_DIR/systemd/user/$unit.d/90-nixos-config-install.conf"
+    case "$2" in
+      --property=KillMode)
+        if [[ "$unit" == "${UNSAFE_UNIT:-}" ]]; then
+          printf 'control-group\n'
+        else
+          sed -n 's/^KillMode=//p' "$override"
+        fi
+        ;;
+      --property=ExecStart)
+        command=$(sed -n 's/^ExecStart="\(.*\)"$/\1/p' "$override")
+        printf '{ path=%s ; ... }\n' "$command"
+        ;;
+      *) exit 99 ;;
+    esac
+    ;;
+  daemon-reload|restart) ;;
+  *) exit 99 ;;
+esac
+""")
 
     def command(self, name, body):
         p = self.bin / name
@@ -56,7 +95,44 @@ class InstallerTests(unittest.TestCase):
         backups = list(self.etc.glob('nixos.backup.*'))
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / 'old.nix').read_text(), 'old settings')
-        self.assertEqual((self.root / 'commands').read_text(), 'build\nactivate\n')
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\n')
+
+    def start_user_bus(self):
+        bus = socket.socket(socket.AF_UNIX)
+        self.addCleanup(bus.close)
+        bus.bind(str(self.runtime / 'bus'))
+
+    def test_only_mosaic_units_are_restarted_with_process_kill_mode(self):
+        self.start_user_bus()
+        result = self.run_install(SUDO_USER='desktop-test-user')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = (self.root / 'commands').read_text().splitlines()
+        self.assertEqual(commands[:2], ['build', 'boot'])
+        self.assertEqual(
+            [command for command in commands if command.startswith('restart')],
+            ['restart mosaic-services.service mosaic-shell.service'])
+        self.assertEqual(commands.count('daemon-reload'), 1)
+        for name in ('mosaic-shell', 'mosaic-services'):
+            override = self.runtime / f'systemd/user/{name}.service.d/90-nixos-config-install.conf'
+            self.assertIn('KillMode=process', override.read_text())
+            self.assertIn(str(self.system / 'sw/bin' / name), override.read_text())
+
+    def test_inactive_shell_leaves_desktop_services_alone(self):
+        self.start_user_bus()
+        result = self.run_install(SUDO_USER='desktop-test-user', INACTIVE='3')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\nis-active --quiet mosaic-shell.service\n')
+
+    def test_unsafe_effective_kill_mode_aborts_live_restart(self):
+        self.start_user_bus()
+        result = self.run_install(
+            SUDO_USER='desktop-test-user', UNSAFE_UNIT='mosaic-shell.service')
+        self.assertNotEqual(result.returncode, 0)
+        commands = (self.root / 'commands').read_text()
+        self.assertNotIn('restart ', commands)
+        self.assertEqual(commands.count('daemon-reload'), 2)
+        self.assertFalse(list(self.runtime.rglob('*.conf')))
+        self.assertTrue((self.target / 'new.nix').is_file())
 
     def test_build_failure_keeps_original_and_never_activates(self):
         result = self.run_install(BUILD_FAILURE='7')
@@ -70,7 +146,7 @@ class InstallerTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.target / 'old.nix').read_text(), 'old settings')
         self.assertFalse((self.target / 'new.nix').exists())
-        self.assertIn('--rollback', result.stderr)
+        self.assertIn('boot --rollback', result.stderr)
 
     def test_first_install_without_existing_directory(self):
         shutil.rmtree(self.target)
@@ -86,7 +162,7 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(self.target.exists())
         failed = list(self.etc.glob('nixos.failed.*/config/new.nix'))
         self.assertEqual(len(failed), 1)
-        self.assertIn('--rollback', result.stderr)
+        self.assertIn('boot --rollback', result.stderr)
 
     def test_missing_lockfile_fails_before_build(self):
         (self.source / 'flake.lock').unlink()

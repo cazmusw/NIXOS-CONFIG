@@ -38,6 +38,7 @@ in
     environment.MOSAIC_BLUETOOTH_PAIRING = "1";
     serviceConfig = {
       ExecStart = "${vibeshell}/bin/mosaic-services";
+      KillMode = "process";
       Restart = "on-failure";
       RestartSec = 1;
     };
@@ -54,6 +55,7 @@ in
       ExecStart = "${vibeshell}/bin/mosaic-shell";
       # Applications launched through GIO can share this cgroup.
       OOMPolicy = "continue";
+      KillMode = "process";
       Restart = "on-failure";
       RestartSec = 1;
     };
