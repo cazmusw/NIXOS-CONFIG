@@ -1,0 +1,203 @@
+"""Run an explicitly selected Windows executable in a private desktop and network."""
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+def private_dir(path):
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    metadata = path.lstat()
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_uid != os.getuid():
+        raise ValueError(f"Invalid application data directory: {path}")
+    if metadata.st_mode & 0o077:
+        raise ValueError(f"Application data directory must be private: {path}")
+    return path
+
+
+def ready(pipe, timeout, message):
+    if not select.select([pipe], [], [], timeout)[0]:
+        raise RuntimeError(message)
+    data = os.read(pipe.fileno(), 4096)
+    if not data:
+        raise RuntimeError(message)
+    return data
+
+
+def close_process(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def networked(command, network):
+    # Bubblewrap holds the application until slirp has configured its network.
+    # No networking descriptors survive into the Windows process.
+    with ExitStack() as stack:
+        def pipe():
+            reader, writer = os.pipe()
+            return (stack.enter_context(os.fdopen(reader, "rb")),
+                    stack.enter_context(os.fdopen(writer, "wb")))
+
+        info, info_out = pipe()
+        gate, gate_out = pipe()
+        signal, signal_out = pipe()
+        shutdown, _shutdown_out = pipe()
+        container = subprocess.Popen(
+            [command[0], "--info-fd", str(info_out.fileno()), "--block-fd",
+             str(gate.fileno()), *command[1:]],
+            pass_fds=(info_out.fileno(), gate.fileno()),
+        )
+        stack.callback(close_process, container)
+        info_out.close()
+        gate.close()
+        pid = json.loads(ready(info, 10, "Could not create Windows sandbox"))["child-pid"]
+        slirp = subprocess.Popen(
+            [network, "--configure", "--disable-host-loopback", "--enable-seccomp",
+             "--ready-fd", str(signal_out.fileno()), "--exit-fd", str(shutdown.fileno()),
+             str(pid), "tap0"],
+            pass_fds=(signal_out.fileno(), shutdown.fileno()),
+        )
+        stack.callback(close_process, slirp)
+        signal_out.close()
+        if ready(signal, 10, "Could not start sandbox networking") != b"1":
+            raise RuntimeError("Sandbox networking did not initialize")
+        gate_out.write(b"1")
+        gate_out.close()
+        return container.wait()
+
+
+def sandbox_command(config, exe, share, writable, data, temporary, display):
+    user, group = os.getuid(), os.getgid()
+    local_etc = temporary / "etc"
+    (local_etc / "ssl/certs").mkdir(parents=True)
+    (local_etc / "ssl/certs/ca-certificates.crt").symlink_to(Path(config["certs"]) / "ca-bundle.crt")
+    (local_etc / "passwd").write_text(f"mosaic:x:{user}:{group}:Mosaic:/home/mosaic:/bin/sh\n")
+    (local_etc / "group").write_text(f"mosaic:x:{group}:\n")
+    (local_etc / "hosts").write_text("127.0.0.1 localhost\n::1 localhost\n")
+    (local_etc / "resolv.conf").write_text("nameserver 10.0.2.3\n")
+    (local_etc / "nsswitch.conf").write_text("passwd: files\ngroup: files\nhosts: files dns\n")
+    (local_etc / "machine-id").write_text(data.name[:32] + "\n")
+
+    command = [
+        config["bubblewrap"],
+        "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--unshare-uts",
+        "--hostname", "mosaic-windows", "--new-session", "--die-with-parent",
+        "--cap-drop", "ALL", "--clearenv", "--proc", "/proc", "--dev", "/dev",
+        "--tmpfs", "/tmp", "--ro-bind", str(local_etc), "/etc",
+        "--bind", str(data), "/data",
+        "--dir", "/home/mosaic", "--perms", "0700", "--dir", "/run/mosaic",
+        "--ro-bind", str(display), "/run/mosaic/wayland-0",
+        "--ro-bind", config["runtime"], "/usr",
+    ]
+    for path in ("bin", "sbin", "lib", "lib32", "lib64"):
+        command.extend(["--symlink", f"usr/{path}", f"/{path}"])
+    for path in Path(config["closure"]).read_text().splitlines():
+        command.extend(["--ro-bind", path, path])
+    program = Path("/program")
+    if share is not None and exe.is_relative_to(share):
+        command.extend(["--bind" if writable else "--ro-bind", str(share), str(program)])
+        guest_exe = program / exe.relative_to(share)
+    else:
+        guest_exe = program / exe.name
+        command.extend(["--ro-bind", str(exe), str(guest_exe)])
+        if share is not None:
+            command.extend(["--bind" if writable else "--ro-bind", str(share), "/shared"])
+
+    env = {
+        "HOME": "/home/mosaic",
+        "USER": "mosaic",
+        "PATH": "/usr/bin:/usr/sbin",
+        "LANG": "C.UTF-8",
+        "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+        "FONTCONFIG_PATH": "/usr/etc/fonts",
+        "XDG_DATA_HOME": "/home/mosaic/.local/share",
+        "XDG_CACHE_HOME": "/data/cache",
+        "XDG_CONFIG_HOME": "/data/config",
+        "XDG_RUNTIME_DIR": "/run/mosaic",
+        "WAYLAND_DISPLAY": "wayland-0",
+        "SteamAppId": "0",
+        "SteamGameId": "0",
+        "UMU_ID": "umu-default",
+        "STEAM_COMPAT_APP_ID": "0",
+        "STEAM_COMPAT_CLIENT_INSTALL_PATH": "/home/mosaic",
+        "STEAM_COMPAT_DATA_PATH": "/data",
+        "STEAM_COMPAT_INSTALL_PATH": str(guest_exe.parent),
+        "PROTON_ENABLE_WAYLAND": "1",
+        "PROTON_USE_WINED3D": "1",
+    }
+    for key, value in env.items():
+        command.extend(["--setenv", key, value])
+    command.extend(["--chdir", str(guest_exe.parent), "--", "/usr/bin/python3.13",
+                    f"{config['proton']}/proton", "run", str(guest_exe)])
+    return command
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--display-worker", type=Path, help=argparse.SUPPRESS)
+    grants = parser.add_mutually_exclusive_group()
+    grants.add_argument("--read-only", type=Path)
+    grants.add_argument("--read-write", type=Path)
+    parser.add_argument("executable", type=Path)
+    args = parser.parse_args()
+    if os.getuid() == 0:
+        raise ValueError("Launch Windows applications as a regular user")
+
+    config = json.loads(args.config.read_text())
+    exe = args.executable.resolve(strict=True)
+    if not exe.is_file() or exe.suffix.lower() != ".exe":
+        raise ValueError("Choose a local .exe file")
+    share = args.read_write or args.read_only
+    if share is not None:
+        share = share.resolve(strict=True)
+        if not share.is_dir() or share == Path("/") or share.parts[1] in {"dev", "proc", "sys", "run", "nix"}:
+            raise ValueError("Choose a specific directory to share")
+
+    state = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    root = private_dir(state / "mosaic-shell/windows-sandbox")
+    if share is not None and (share == root or share in root.parents or root in share.parents):
+        raise ValueError("Choose a directory outside the Windows application data")
+    app = private_dir(root / hashlib.sha256(os.fsencode(exe)).hexdigest())
+
+    if args.display_worker is not None:
+        display = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
+        if display.parent != args.display_worker or not display.is_socket():
+            raise ValueError("The private Wayland display could not be opened")
+        command = sandbox_command(config, exe, share, args.read_write is not None,
+                                  app, args.display_worker, display)
+        return networked(command, config["network"])
+
+    host_socket = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
+    if not host_socket.is_socket():
+        raise ValueError("A Wayland session is required")
+    with tempfile.TemporaryDirectory(prefix="mosaic-windows-", dir=os.environ["XDG_RUNTIME_DIR"]) as path:
+        env = dict(os.environ, XDG_RUNTIME_DIR=path, WAYLAND_DISPLAY=str(host_socket),
+                   WLR_BACKENDS="wayland", WLR_RENDERER="pixman")
+        env.pop("WAYLAND_SOCKET", None)
+        command = [config["compositor"], "--", sys.executable, __file__,
+                   str(args.config), "--display-worker", path]
+        if share is not None:
+            command.extend(["--read-write" if args.read_write else "--read-only", str(share)])
+        command.extend(["--", str(exe)])
+        return subprocess.run(command, env=env, check=False).returncode
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        print(f"mosaic-umu-run: {error}", file=sys.stderr)
+        raise SystemExit(1)
