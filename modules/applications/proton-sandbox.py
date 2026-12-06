@@ -1,6 +1,6 @@
 """Run an explicitly selected Windows executable in a private desktop and network."""
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def private_dir(path):
@@ -39,6 +40,73 @@ def close_process(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def playback_daemon(config, audio):
+    command = [
+        config["bubblewrap"],
+        "--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc",
+        "--new-session", "--die-with-parent", "--cap-drop", "ALL",
+        "--clearenv", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+        "--dir", "/home/mosaic-audio", "--bind", str(audio), "/run/audio",
+        "--ro-bind", str(audio / "passwd"), "/etc/passwd",
+        "--setenv", "HOME", "/home/mosaic-audio",
+        "--setenv", "XDG_RUNTIME_DIR", "/run/audio",
+        "--setenv", "PULSE_RUNTIME_PATH", "/run/audio",
+        "--setenv", "PULSE_STATE_PATH", "/run/audio",
+    ]
+    for path in Path(config["audio_closure"]).read_text().splitlines():
+        command.extend(["--ro-bind", path, path])
+    command.extend([
+        "--", config["pulseaudio"], "-n", "--daemonize=no", "--use-pid-file=no",
+        "--exit-idle-time=-1", "--disallow-module-loading", "--disallow-exit",
+        "--disable-shm", "--high-priority=no", "--realtime=no", "--log-level=error",
+        "-L", "module-pipe-sink sink_name=mosaic_output file=/run/audio/pcm rate=48000 channels=2 format=s16le",
+        "-L", "module-suspend-on-idle timeout=3",
+        "-L", "module-native-protocol-unix socket=/run/audio/native auth-anonymous=1",
+    ])
+    return command
+
+
+@contextmanager
+def playback_bridge(config, temporary, executable, host_socket):
+    # The audio daemon can only write PCM to the FIFO. Only pacat, which
+    # reads those samples, gets a connection to the user's sound server.
+    with ExitStack() as stack:
+        if host_socket.is_socket():
+            audio = temporary / "audio"
+            audio.mkdir(mode=0o700)
+            (audio / "passwd").write_text(
+                f"mosaic:x:{os.getuid()}:{os.getgid()}:Mosaic:/home/mosaic-audio:/bin/false\n"
+            )
+            pcm = audio / "pcm"
+            socket = audio / "native"
+            try:
+                os.mkfifo(pcm, mode=0o600)
+                daemon = subprocess.Popen(playback_daemon(config, audio), stdin=subprocess.DEVNULL)
+                stack.callback(close_process, daemon)
+                deadline = time.monotonic() + 3
+                while not socket.is_socket():
+                    if daemon.poll() is not None or time.monotonic() >= deadline:
+                        raise RuntimeError("The private audio server did not start")
+                    time.sleep(.025)
+                descriptor = os.open(pcm, os.O_RDONLY | os.O_NONBLOCK)
+                with os.fdopen(descriptor, "rb") as samples:
+                    os.set_blocking(descriptor, True)
+                    name = "".join(char for char in executable.stem if char.isprintable())[:100]
+                    player = subprocess.Popen([
+                        config["pacat"], "--playback", "--raw",
+                        "--rate=48000", "--channels=2", "--format=s16le",
+                        "--latency-msec=70", f"--server=unix:{host_socket}",
+                        f"--client-name=Mosaic Windows · {name}",
+                        f"--stream-name={name or 'Mosaic Windows'}",
+                    ], stdin=samples)
+                stack.callback(close_process, player)
+            except (OSError, RuntimeError) as error:
+                stack.close()
+                socket.unlink(missing_ok=True)
+                print(f"mosaic-umu-run: audio unavailable: {error}", file=sys.stderr)
+        yield
 
 
 def networked(command, network):
@@ -137,6 +205,10 @@ def sandbox_command(config, exe, share, writable, data, temporary, display):
         "PROTON_ENABLE_WAYLAND": "1",
         "PROTON_USE_WINED3D": "1",
     }
+    audio = temporary / "audio/native"
+    if audio.is_socket():
+        command.extend(["--ro-bind", str(audio), "/run/mosaic/audio"])
+        env["PULSE_SERVER"] = "unix:/run/mosaic/audio"
     for key, value in env.items():
         command.extend(["--setenv", key, value])
     command.extend(["--chdir", str(guest_exe.parent), "--", "/usr/bin/python3.13",
@@ -192,7 +264,9 @@ def main():
         if share is not None:
             command.extend(["--read-write" if args.read_write else "--read-only", str(share)])
         command.extend(["--", str(exe)])
-        return subprocess.run(command, env=env, check=False).returncode
+        host_audio = Path(os.environ["XDG_RUNTIME_DIR"]) / "pulse/native"
+        with playback_bridge(config, Path(path), exe, host_audio):
+            return subprocess.run(command, env=env, check=False).returncode
 
 
 if __name__ == "__main__":

@@ -15,11 +15,17 @@ let
   guest = pkgs.closureInfo {
     rootPaths = [ pkgs.proton-ge-bin.steamcompattool pkgs.cacert ];
   };
+  audio = pkgs.closureInfo {
+    rootPaths = [ pkgs.pulseaudio ];
+  };
   settings = pkgs.writeText "mosaic-proton-sandbox.json" (builtins.toJSON {
     inherit runtime;
     bubblewrap = "${pkgs.bubblewrap}/bin/bwrap";
     network = "${pkgs.slirp4netns}/bin/slirp4netns";
     compositor = "${pkgs.cage}/bin/cage";
+    pulseaudio = "${pkgs.pulseaudio}/bin/pulseaudio";
+    pacat = "${pkgs.pulseaudio}/bin/pacat";
+    audio_closure = "${audio}/store-paths";
     closure = "${guest}/store-paths";
     proton = pkgs.proton-ge-bin.steamcompattool;
     certs = "${pkgs.cacert}/etc/ssl/certs";
