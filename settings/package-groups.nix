@@ -9,6 +9,6 @@
   development = [ "vscode" ];
   games = [ "prismlauncher" ];
   graphics = [ "grim" "flameshot" ];
-  compatibility = [ "appimage-run" ];
+  compatibility = [ "appimage-run" "umu-launcher" ];
   assistants = [ "chatgpt" ];
 }

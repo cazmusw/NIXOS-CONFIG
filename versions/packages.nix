@@ -29,6 +29,8 @@
   grim = { source = "stable"; };
   flameshot = { source = "stable"; };
   appimage-run = { source = "stable"; };
+  umu-launcher = { source = "stable"; };
+  proton-ge-bin = { source = "stable"; };
   tuigreet = { source = "stable"; };
   uwsm = { source = "stable"; };
   polkit_gnome = { source = "stable"; };
