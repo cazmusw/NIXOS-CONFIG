@@ -1,6 +1,7 @@
 """Run an explicitly selected Windows executable in a private desktop and network."""
 import argparse
 from contextlib import ExitStack, contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -242,15 +243,23 @@ def main():
     root = private_dir(state / "mosaic-shell/windows-sandbox")
     if share is not None and (share == root or share in root.parents or root in share.parents):
         raise ValueError("Choose a directory outside the Windows application data")
-    app = private_dir(root / hashlib.sha256(os.fsencode(exe)).hexdigest())
-
     if args.display_worker is not None:
         display = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         if display.parent != args.display_worker or not display.is_socket():
             raise ValueError("The private Wayland display could not be opened")
-        command = sandbox_command(config, exe, share, args.read_write is not None,
-                                  app, args.display_worker, display)
-        return networked(command, config["network"])
+        key = hashlib.sha256(os.fsencode(exe)).hexdigest()
+        lock_path = private_dir(root / ".locks") / key
+        # Keep the lock outside /data and keep its inode after release. The
+        # display worker owns it until networking and the sandbox have exited.
+        with os.fdopen(os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                raise RuntimeError("This Windows application is already running") from error
+            app = private_dir(root / key)
+            command = sandbox_command(config, exe, share, args.read_write is not None,
+                                      app, args.display_worker, display)
+            return networked(command, config["network"])
 
     host_socket = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
     if not host_socket.is_socket():
