@@ -35,6 +35,7 @@ let
       };
       patches = (old.patches or [ ]) ++ lib.optionals (versions.labwc.version == "0.20.3") [
         "${inputs.vibeshell.outPath}/patches/labwc-force-close.patch"
+        "${inputs.vibeshell.outPath}/patches/labwc-auto-fullscreen.patch"
       ];
     });
   } // lib.optionalAttrs (xpipe ? archiveHash) {

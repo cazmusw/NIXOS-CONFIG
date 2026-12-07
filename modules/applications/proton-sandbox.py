@@ -13,6 +13,8 @@ import sys
 import tempfile
 import time
 
+NS_GET_USERNS = 0xB701
+
 
 def private_dir(path):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -132,11 +134,18 @@ def networked(command, network):
         info_out.close()
         gate.close()
         pid = json.loads(ready(info, 10, "Could not create Windows sandbox"))["child-pid"]
+        # The namespace that owns the network can differ from the final
+        # user namespace that Bubblewrap assigns to the Windows process.
+        netns = os.open(f"/proc/{pid}/ns/net", os.O_RDONLY)
+        stack.callback(os.close, netns)
+        userns = fcntl.ioctl(netns, NS_GET_USERNS)
+        stack.callback(os.close, userns)
         slirp = subprocess.Popen(
             [network, "--configure", "--disable-host-loopback", "--enable-seccomp",
              "--ready-fd", str(signal_out.fileno()), "--exit-fd", str(shutdown.fileno()),
-             str(pid), "tap0"],
-            pass_fds=(signal_out.fileno(), shutdown.fileno()),
+             "--userns-path", f"/proc/self/fd/{userns}", "--netns-type", "path",
+             f"/proc/self/fd/{netns}", "tap0"],
+            pass_fds=(signal_out.fileno(), shutdown.fileno(), userns, netns),
         )
         stack.callback(close_process, slirp)
         signal_out.close()
