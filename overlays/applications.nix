@@ -23,6 +23,7 @@ let
        then throw "Version mismatch for ${name}: expected ${expected}, got ${package.version or "unknown"}"
        else package;
   xpipe = versions.packages.xpipe or {};
+  protonGe = versions.packages.proton-ge-bin or {};
   selected =
   (builtins.mapAttrs resolve versions.packages) // lib.optionalAttrs (versions.labwc.version != null) {
     labwc = (resolve "labwc" versions.packages.labwc).overrideAttrs (old: {
@@ -38,6 +39,26 @@ let
         "${inputs.vibeshell.outPath}/patches/labwc-auto-fullscreen.patch"
       ];
     });
+  } // lib.optionalAttrs (protonGe ? archiveHash) {
+    proton-ge-bin = (resolve "proton-ge-bin" protonGe).overrideAttrs (_:
+      let
+        version = protonGe.expectedVersion;
+        toolName = "${version}-x86_64";
+        archive = prev.fetchurl {
+          url = "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/${version}/${toolName}.tar.gz";
+          sha256 = protonGe.archiveHash;
+        };
+      in {
+        inherit version;
+        src = prev.runCommand "${toolName}-source" { } ''
+          mkdir "$out"
+          tar -xzf ${archive} -C "$out" --strip-components=1
+        '';
+        preFixup = ''
+          substituteInPlace "$steamcompattool/compatibilitytool.vdf" \
+            --replace-fail "${toolName}" "GE-Proton"
+        '';
+      });
   } // lib.optionalAttrs (xpipe ? archiveHash) {
     xpipe = (resolve "xpipe" xpipe).overrideAttrs (old: {
       version = xpipe.expectedVersion;

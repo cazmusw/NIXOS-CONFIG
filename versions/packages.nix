@@ -30,7 +30,11 @@
   flameshot = { source = "stable"; };
   appimage-run = { source = "stable"; };
   umu-launcher = { source = "stable"; };
-  proton-ge-bin = { source = "stable"; };
+  proton-ge-bin = {
+    source = "stable";
+    expectedVersion = "GE-Proton11-17";
+    archiveHash = "2ea856b78585da26858095001c2f41daae4b418c024d26aa752e7b260fe94c78";
+  };
   tuigreet = { source = "stable"; };
   uwsm = { source = "stable"; };
   polkit_gnome = { source = "stable"; };
