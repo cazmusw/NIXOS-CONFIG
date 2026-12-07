@@ -8,6 +8,47 @@ if (( EUID == 0 )); then
 fi
 system=$(readlink -f -- "${1:-/nix/var/nix/profiles/system}")
 units=(mosaic-services.service mosaic-shell.service)
+
+refresh_files_launcher() {
+  local desktop_id=org.mosaic.Files.desktop
+  local desktop="${XDG_DATA_HOME:-$HOME/.local/share}/applications/$desktop_id"
+  local current="/nix/var/nix/profiles/system/sw/share/applications/$desktop_id"
+  if [[ ! -x "$system/sw/bin/mosaic-files" || ! -f "$system/sw/share/applications/$desktop_id" ]]; then
+    return 0
+  fi
+  if [[ ! -e "$desktop" && ! -L "$desktop" ]]; then
+    mkdir -p -- "${desktop%/*}"
+    ln -s -- "$current" "$desktop"
+  elif [[ $(readlink -- "$desktop" || true) != "$current" ]]; then
+    printf 'Используется пользовательский ярлык проводника: %s\n' "$desktop" >&2
+    return 1
+  fi
+}
+
+close_previous_files() {
+  local bus=org.mosaic.Files result pid running new ctl windows epoch id app
+  result=$(busctl --user --timeout=2s call org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus GetConnectionUnixProcessID s "$bus" 2>/dev/null) || return 0
+  [[ $result =~ ^u\ ([0-9]+)$ ]] || return 1
+  pid=${BASH_REMATCH[1]}
+  running=$(readlink -f -- "/proc/$pid/exe") || return 0
+  new=$(readlink -f -- "$system/sw/bin/mosaic-files")
+  [[ ${running%/*} != "${new%/*}" ]] || return 0
+
+  ctl="$system/sw/bin/shellctl"
+  windows=$("$ctl" windows) || return 1
+  while IFS=$'\t' read -r epoch id app _; do
+    if [[ ${app,,} == '"org.mosaic.files"' ]]; then
+      "$ctl" window close "$epoch" "$id" || true
+    fi
+  done <<< "$windows"
+  for _ in {1..30}; do
+    [[ -e "/proc/$pid/exe" ]] || return 0
+    sleep 0.1
+  done
+  printf 'Предыдущий Mosaic Files ещё открыт. Закрой его окна, чтобы значок запустил новую версию.\n' >&2
+}
+
 if systemctl --user is-active --quiet mosaic-shell.service; then
   :
 else
@@ -88,6 +129,10 @@ for unit in "${units[@]}"; do
     [[ "$command" == *"path=$executable ;"* ]] || exit 1
   fi
 done
+refresh_files_launcher
+if [[ -x "$system/sw/bin/mosaic-files" ]]; then
+  close_previous_files
+fi
 # Keep the overrides even if startup fails so another restart cannot kill old children.
 ready=1
 systemctl --user restart "${units[@]}"

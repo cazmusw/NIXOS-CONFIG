@@ -30,7 +30,7 @@ class InstallerTests(unittest.TestCase):
         shutil.copy(INSTALLER.with_name('restart-mosaic.sh'), self.source)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        self.env = dict(os.environ, PATH=str(self.bin)+':'+os.environ['PATH'], TEST_LOG=str(self.root / 'commands'), TMPDIR=str(self.root), SUDO_USER="")
+        self.env = dict(os.environ, PATH=str(self.bin)+':'+os.environ['PATH'], TEST_LOG=str(self.root / 'commands'), TMPDIR=str(self.root), SUDO_USER="", XDG_DATA_HOME=str(self.root / 'data'))
         self.runtime = self.root / 'runtime' / '0'
         self.runtime.mkdir(parents=True)
         self.env['TEST_RUNTIME'] = str(self.runtime.parent)
@@ -170,6 +170,41 @@ esac
         override = self.runtime / 'systemd/user/mosaic-shell.service.d/90-nixos-config-install.conf'
         self.assertIn(str(launcher_bin), override.read_text())
         self.assertIn('$1:$PATH', override.read_text())
+
+    def test_files_icon_uses_boot_profile_and_closes_only_old_files_windows(self):
+        self.start_user_bus()
+        applications = self.system / 'sw/share/applications'
+        applications.mkdir(parents=True)
+        name = 'org.mosaic.Files.desktop'
+        (applications / name).write_text('[Desktop Entry]\nType=Application\n')
+        (self.system / 'sw/bin/mosaic-files').touch(mode=0o755)
+        self.env['SYSTEM_READLINK'] = shutil.which('readlink')
+        self.command('busctl', 'printf "u 99999999\\n"')
+        self.command('readlink', r'''
+if [[ "$*" == '-f -- /proc/99999999/exe' ]]; then
+  echo /old/bin/mosaic-files
+else
+  exec "$SYSTEM_READLINK" "$@"
+fi
+''')
+        self.command('shellctl', r'''
+if [[ "$1" == windows ]]; then
+  printf '1\t2\t"org.mosaic.Files"\ttrue\tfalse\n'
+  printf '1\t3\t"firefox"\ttrue\tfalse\n'
+else
+  printf '%s\n' "$*" >> "$TEST_LOG"
+fi
+''')
+        (self.system / 'sw/bin/shellctl').symlink_to(self.bin / 'shellctl')
+        for _ in range(2):
+            result = self.run_install(SUDO_USER='desktop-test-user')
+            self.assertEqual(result.returncode, 0, result.stderr)
+        launcher = self.root / 'data/applications' / name
+        self.assertEqual(os.readlink(launcher),
+                         '/nix/var/nix/profiles/system/sw/share/applications/' + name)
+        closes = [line for line in (self.root / 'commands').read_text().splitlines()
+                  if line.startswith('window close')]
+        self.assertEqual(closes, ['window close 1 2', 'window close 1 2'])
 
     def test_unsafe_effective_kill_mode_aborts_live_restart(self):
         self.start_user_bus()
