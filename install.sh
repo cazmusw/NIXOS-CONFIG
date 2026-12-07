@@ -112,14 +112,36 @@ success=1
 printf 'Настройки установлены в %s/nixos для следующей загрузки.\n' "$ETC_DIR"
 [[ -z "$backup_dir" ]] || printf 'Предыдущие файлы: %s\n' "$backup_dir"
 
-if [[ -n ${SUDO_USER:-} && ${SUDO_USER} != root ]]; then
-  runtime="/run/user/$(id -u -- "$SUDO_USER")"
-  if [[ -S "$runtime/bus" ]]; then
-    if ! runuser -u "$SUDO_USER" -- env XDG_RUNTIME_DIR="$runtime" \
-      DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus" \
-      bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
-      printf 'Загрузочное поколение готово. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
-      exit 1
+desktop_user=${SUDO_USER:-}
+if [[ -z "$desktop_user" || "$desktop_user" == root ]]; then
+  # A root login has no original sudo user. Only select a desktop if its
+  # owner can be identified without guessing between local Wayland sessions.
+  declare -A desktop_uids=()
+  while read -r session uid rest; do
+    [[ "$uid" =~ ^[1-9][0-9]*$ ]] || continue
+    if properties=$(loginctl show-session "$session" -p Active -p Remote -p Type -p Class) &&
+      [[ $'\n'"$properties"$'\n' == *$'\nActive=yes\n'* &&
+         $'\n'"$properties"$'\n' == *$'\nRemote=no\n'* &&
+         $'\n'"$properties"$'\n' == *$'\nType=wayland\n'* &&
+         $'\n'"$properties"$'\n' == *$'\nClass=user\n'* ]]; then
+      desktop_uids[$uid]=1
     fi
-  fi
+  done < <(loginctl list-sessions --no-legend --no-pager)
+  case ${#desktop_uids[@]} in
+    0) printf 'Обновление текущей сессии пропущено: активный локальный сеанс Wayland не найден.\n'; exit 0 ;;
+    1) desktop_user=$(id -nu "${!desktop_uids[@]}") ;;
+    *) printf 'Обновление текущей сессии пропущено: несколько активных сеансов Wayland. Запусти установщик через sudo из нужного сеанса.\n'; exit 0 ;;
+  esac
+fi
+
+runtime="/run/user/$(id -u -- "$desktop_user")"
+if [[ ! -S "$runtime/bus" ]]; then
+  printf 'Обновление текущей сессии пропущено: шина пользователя %s недоступна.\n' "$desktop_user"
+  exit 0
+fi
+if ! runuser -u "$desktop_user" -- env XDG_RUNTIME_DIR="$runtime" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus" \
+  bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
+  printf 'Загрузочное поколение готово. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
+  exit 1
 fi

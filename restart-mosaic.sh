@@ -2,14 +2,21 @@
 # Run as the authenticated desktop user, with that user's systemd bus.
 set -Eeuo pipefail
 
-system=$1
+if (( EUID == 0 )); then
+  printf 'Запусти restart-mosaic.sh от пользователя рабочего стола или используй install.sh с правами root.\n' >&2
+  exit 1
+fi
+system=$(readlink -f -- "${1:-/nix/var/nix/profiles/system}")
 units=(mosaic-services.service mosaic-shell.service)
 if systemctl --user is-active --quiet mosaic-shell.service; then
   :
 else
   status=$?
   # systemctl uses 3 for inactive and 4 for unknown.
-  if [[ "$status" == 3 || "$status" == 4 ]]; then exit 0; fi
+  if [[ "$status" == 3 || "$status" == 4 ]]; then
+    printf 'Обновление текущей сессии пропущено: служба mosaic-shell не запущена.\n'
+    exit 0
+  fi
   exit "$status"
 fi
 

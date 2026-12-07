@@ -39,11 +39,25 @@ class InstallerTests(unittest.TestCase):
         self.env['TEST_SYSTEM'] = str(self.system)
         for name in ('mosaic-services', 'mosaic-shell'):
             (self.system / 'sw/bin' / name).touch(mode=0o755)
-        self.command('id', 'echo 0')
+        self.command('id', 'if [[ "$1" == -nu ]]; then echo desktop-test-user; else echo 0; fi')
         self.command('chown', 'exit 0')
         self.command('nix', 'printf "build\\n" >> "$TEST_LOG"; printf "%s\\n" "$TEST_SYSTEM"; exit "${BUILD_FAILURE:-0}"')
         self.command('nixos-rebuild', 'printf "%s\\n" "$1" >> "$TEST_LOG"; exit "${ACTIVATION_FAILURE:-0}"')
         self.command('runuser', 'shift 3; exec "$@"')
+        self.command('loginctl', r"""
+case "$1" in
+  list-sessions)
+    if [[ -n ${DISPLAY_SESSIONS:-} ]]; then
+      printf '3 1000 desktop-test-user seat0\n'
+      if [[ "$DISPLAY_SESSIONS" == two ]]; then printf '5 1001 another-user seat1\n'; fi
+    fi
+    ;;
+  show-session)
+    if [[ "$2" == 3 ]]; then user=1000; else user=1001; fi
+    printf 'User=%s\nActive=yes\nRemote=no\nType=wayland\nClass=user\n' "$user"
+    ;;
+esac
+""")
         self.command('systemctl', r"""
 shift
 printf '%s\n' "$*" >> "$TEST_LOG"
@@ -129,6 +143,20 @@ esac
         result = self.run_install(SUDO_USER='desktop-test-user', INACTIVE='3')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\nis-active --quiet mosaic-shell.service\n')
+
+    def test_root_install_refreshes_the_only_active_local_wayland_session(self):
+        self.start_user_bus()
+        result = self.run_install(SUDO_USER='root', DISPLAY_SESSIONS='one')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = (self.root / 'commands').read_text().splitlines()
+        self.assertEqual(commands[-1], 'restart mosaic-services.service mosaic-shell.service')
+
+    def test_root_install_does_not_choose_between_two_active_sessions(self):
+        self.start_user_bus()
+        result = self.run_install(SUDO_USER='root', DISPLAY_SESSIONS='two')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('несколько активных сеансов', result.stdout)
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\n')
 
     def test_live_shell_gets_launcher_from_the_prepared_generation(self):
         self.start_user_bus()
