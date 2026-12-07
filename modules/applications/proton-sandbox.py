@@ -157,6 +157,7 @@ def networked(command, network):
 
 
 def sandbox_command(config, exe, share, writable, data, temporary, display):
+    compatibility = config.get("compatibility", {}).get(exe.name.casefold(), {})
     user, group = os.getuid(), os.getgid()
     local_etc = temporary / "etc"
     (local_etc / "ssl/certs").mkdir(parents=True)
@@ -183,6 +184,14 @@ def sandbox_command(config, exe, share, writable, data, temporary, display):
         command.extend(["--symlink", f"usr/{path}", f"/{path}"])
     for path in Path(config["closure"]).read_text().splitlines():
         command.extend(["--ro-bind", path, path])
+    # Wine needs these sysfs entries to implement Windows CPU topology APIs.
+    # Leave unrelated device paths and kernel controls outside the sandbox.
+    topology = Path("/sys/devices/system")
+    for pattern in ("cpu/online", "cpu/present", "cpu/cpu[0-9]*/topology",
+                    "cpu/cpu[0-9]*/cache/index[0-9]*", "node/online",
+                    "node/node[0-9]*/cpumap"):
+        for path in topology.glob(pattern):
+            command.extend(["--ro-bind-try", str(path), str(path)])
     program = Path("/program")
     if share is not None and exe.is_relative_to(share):
         command.extend(["--bind" if writable else "--ro-bind", str(share), str(program)])
@@ -212,9 +221,26 @@ def sandbox_command(config, exe, share, writable, data, temporary, display):
         "STEAM_COMPAT_CLIENT_INSTALL_PATH": "/home/mosaic",
         "STEAM_COMPAT_DATA_PATH": "/data",
         "STEAM_COMPAT_INSTALL_PATH": str(guest_exe.parent),
-        "PROTON_ENABLE_WAYLAND": "1",
         "PROTON_USE_WINED3D": "1",
     }
+    if compatibility.get("xwayland"):
+        # Cage assigns DISPLAY after the launcher clears the host value.
+        display_name = os.environ.get("DISPLAY", "")
+        number = display_name[1:]
+        if not display_name.startswith(":") or not number.isascii() or not number.isdigit():
+            raise RuntimeError("Cage did not provide a private Xwayland display")
+        socket = Path(f"/tmp/.X11-unix/X{number}")
+        if not socket.is_socket():
+            raise RuntimeError("The private Xwayland socket could not be opened")
+        command.extend(["--ro-bind", str(socket), str(socket)])
+        env["DISPLAY"] = display_name
+        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+    else:
+        env["PROTON_ENABLE_WAYLAND"] = "1"
+    if compatibility.get("java_tcp_loopback"):
+        # JBR 17 can crash after connecting a Wine Unix socket. A missing
+        # socket directory makes its selector choose the built-in TCP fallback.
+        env["JAVA_TOOL_OPTIONS"] = r"-Djdk.net.unixdomain.tmpdir=C:\mosaic-no-unix-sockets"
     audio = temporary / "audio/native"
     if audio.is_socket():
         command.extend(["--ro-bind", str(audio), "/run/mosaic/audio"])
@@ -277,6 +303,8 @@ def main():
         env = dict(os.environ, XDG_RUNTIME_DIR=path, WAYLAND_DISPLAY=str(host_socket),
                    WLR_BACKENDS="wayland", WLR_RENDERER="pixman")
         env.pop("WAYLAND_SOCKET", None)
+        env.pop("DISPLAY", None)
+        env.pop("XAUTHORITY", None)
         command = [config["compositor"], "--", sys.executable, __file__,
                    str(args.config), "--display-worker", path]
         if share is not None:

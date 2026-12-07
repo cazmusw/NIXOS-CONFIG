@@ -29,6 +29,10 @@ let
     closure = "${guest}/store-paths";
     proton = pkgs.proton-ge-bin.steamcompattool;
     certs = "${pkgs.cacert}/etc/ssl/certs";
+    compatibility."loliland.exe" = {
+      xwayland = true;
+      java_tcp_loopback = true;
+    };
   });
 in {
   environment.systemPackages = [
