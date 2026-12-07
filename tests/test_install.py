@@ -61,8 +61,15 @@ case "$1" in
         fi
         ;;
       --property=ExecStart)
-        command=$(sed -n 's/^ExecStart="\(.*\)"$/\1/p' "$override")
-        printf '{ path=%s ; ... }\n' "$command"
+        line=$(sed -n '/^ExecStart=:/p' "$override")
+        if [[ -n "$line" ]]; then
+          program=$(sed -n 's/^ExecStart=:"\([^"]*\)".*/\1/p' <<< "$line")
+          args=$(sed -n 's/.* _ "\([^"]*\)" "\([^"]*\)"$/\1 \2/p' <<< "$line")
+          printf '{ path=%s ; argv[]=%s ... %s ; ... }\n' "$program" "$program" "$args"
+        else
+          command=$(sed -n 's/^ExecStart="\(.*\)"$/\1/p' "$override")
+          printf '{ path=%s ; ... }\n' "$command"
+        fi
         ;;
       *) exit 99 ;;
     esac
@@ -122,6 +129,19 @@ esac
         result = self.run_install(SUDO_USER='desktop-test-user', INACTIVE='3')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\nis-active --quiet mosaic-shell.service\n')
+
+    def test_live_shell_gets_launcher_from_the_prepared_generation(self):
+        self.start_user_bus()
+        launcher_bin = self.root / 'sandbox launcher/bin'
+        launcher_bin.mkdir(parents=True)
+        launcher = launcher_bin / 'mosaic-umu-run'
+        launcher.touch(mode=0o755)
+        (self.system / 'sw/bin/mosaic-umu-run').symlink_to(launcher)
+        result = self.run_install(SUDO_USER='desktop-test-user')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        override = self.runtime / 'systemd/user/mosaic-shell.service.d/90-nixos-config-install.conf'
+        self.assertIn(str(launcher_bin), override.read_text())
+        self.assertIn('$1:$PATH', override.read_text())
 
     def test_unsafe_effective_kill_mode_aborts_live_restart(self):
         self.start_user_bus()

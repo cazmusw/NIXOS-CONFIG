@@ -17,6 +17,13 @@ for unit in "${units[@]}"; do
   [[ -x "$system/sw/bin/${unit%.service}" ]] || exit 1
 done
 
+launcher_bin=
+if [[ -x "$system/sw/bin/mosaic-umu-run" ]]; then
+  launcher=$(readlink -f -- "$system/sw/bin/mosaic-umu-run")
+  launcher_bin=${launcher%/*}
+  bash_executable=$(readlink -f -- "$BASH")
+fi
+
 unit_dir="${XDG_RUNTIME_DIR:?}/systemd/user"
 filename=90-nixos-config-install.conf
 stage=$(mktemp -d "$XDG_RUNTIME_DIR/mosaic-restart.XXXXXXXX")
@@ -47,8 +54,17 @@ for unit in "${units[@]}"; do
   target="$unit_dir/$unit.d/$filename"
   mkdir -p -- "${target%/*}"
   if [[ -e "$target" || -L "$target" ]]; then cp -a -- "$target" "$stage/$unit.old"; fi
-  printf '[Service]\nKillMode=process\nExecStart=\nExecStart="%s/sw/bin/%s"\n' \
-    "$system" "${unit%.service}" > "$stage/$unit.new"
+  executable="$system/sw/bin/${unit%.service}"
+  {
+    printf '[Service]\nKillMode=process\nExecStart=\n'
+    if [[ "$unit" == mosaic-shell.service && -n "$launcher_bin" ]]; then
+      # Use the launcher's own bin directory and inherit the UWSM session PATH.
+      printf 'ExecStart=:"%s" -c "export PATH=\\"$1:$PATH\\"; exec \\"$2\\"" _ "%s" "%s"\n' \
+        "$bash_executable" "$launcher_bin" "$executable"
+    else
+      printf 'ExecStart="%s"\n' "$executable"
+    fi
+  } > "$stage/$unit.new"
   changed+=("$unit")
   mv -Tf -- "$stage/$unit.new" "$target"
 done
@@ -57,7 +73,13 @@ systemctl --user daemon-reload
 for unit in "${units[@]}"; do
   [[ $(systemctl --user show --property=KillMode --value "$unit") == process ]] || exit 1
   command=$(systemctl --user show --property=ExecStart --value "$unit")
-  [[ "$command" == *"path=$system/sw/bin/${unit%.service} ;"* ]] || exit 1
+  executable="$system/sw/bin/${unit%.service}"
+  if [[ "$unit" == mosaic-shell.service && -n "$launcher_bin" ]]; then
+    [[ "$command" == *"path=$bash_executable ;"* &&
+       "$command" == *" $launcher_bin $executable ;"* ]] || exit 1
+  else
+    [[ "$command" == *"path=$executable ;"* ]] || exit 1
+  fi
 done
 # Keep the overrides even if startup fails so another restart cannot kill old children.
 ready=1
