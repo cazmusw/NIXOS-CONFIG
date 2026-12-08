@@ -66,6 +66,10 @@ class Window(Gtk.ApplicationWindow):
         self.path.set_tooltip_text("Путь к рабочей копии NIXOS-CONFIG")
         self.path.connect("activate", self.load)
         toolbar.append(self.path)
+        self.browse = Gtk.Button(icon_name="folder-open-symbolic",
+                                 tooltip_text="Выбрать папку NIXOS-CONFIG")
+        self.browse.connect("clicked", self.choose_directory)
+        toolbar.append(self.browse)
         self.open = Gtk.Button(label="Открыть конфиг")
         self.open.connect("clicked", self.load)
         toolbar.append(self.open)
@@ -162,6 +166,8 @@ class Window(Gtk.ApplicationWindow):
         self.install.set_sensitive(bool(not self.busy and self.directory is not None
                                         and (self.directory / "install.sh").is_file()))
         self.check.set_sensitive(not self.busy and self.directory is not None)
+        self.path.set_sensitive(not self.busy)
+        self.browse.set_sensitive(not self.busy)
         self.open.set_sensitive(not self.busy)
         if not row:
             self.details.set_text("")
@@ -179,6 +185,7 @@ class Window(Gtk.ApplicationWindow):
     def work(self, status, function, done):
         self.busy = True
         self.status.set_text(status)
+        self.status.set_tooltip_text(None)
         self.spinner.start()
         self.row_selected(self.list, self.list.get_selected_row())
         future = self.pool.submit(function)
@@ -197,24 +204,61 @@ class Window(Gtk.ApplicationWindow):
 
         future.add_done_callback(lambda _: GLib.idle_add(finish))
 
+    def choose_directory(self, *_):
+        dialog = Gtk.FileDialog(title="Выбрать папку NIXOS-CONFIG")
+        if self.directory is not None:
+            dialog.set_initial_folder(Gio.File.new_for_path(str(self.directory)))
+
+        def finish(dialog, result):
+            try:
+                file = dialog.select_folder_finish(result)
+            except GLib.Error as error:
+                if not error.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED):
+                    self.status.set_text(str(error))
+                return
+            directory = file.get_path()
+            if directory is None:
+                self.status.set_text("Выберите локальную папку NIXOS-CONFIG.")
+                return
+            self.path.set_text(directory)
+            self.load()
+
+        dialog.select_folder(self, None, finish)
+
     def load(self, *_):
         if self.busy:
             return
         input_path = self.path.get_text().strip()
-        directory = Path(input_path).expanduser().resolve() if input_path else None
-        listed = desktop_inventory()
+        try:
+            directory = backend.config_directory(input_path)
+        except (OSError, RuntimeError, ValueError) as error:
+            message = str(error)
+
+            def show_error():
+                self.status.set_text(message)
+                self.status.set_tooltip_text(message)
+
+            def show_inventory(rows):
+                self.rows = rows
+                self.show_rows()
+                show_error()
+
+            if self.rows:
+                show_error()
+            else:
+                self.work("Читаю активное поколение…",
+                          lambda: backend.items({}, desktop_inventory()), show_inventory)
+            return
 
         def run():
-            if directory is not None and (directory / "flake.nix").is_file():
-                return directory, backend.items(backend.catalog(directory), listed)
-            return None, backend.items({}, listed)
+            return backend.items(backend.catalog(directory), desktop_inventory())
 
-        def done(result):
-            self.directory, self.rows = result
+        def done(rows):
+            self.directory, self.rows = directory, rows
+            self.path.set_text(str(directory))
             self.releases = {}
             self.show_rows()
-            suffix = "" if self.directory else " · выбери папку NIXOS-CONFIG"
-            self.status.set_text(f"В каталоге {len(self.rows)}{suffix}")
+            self.status.set_text(f"В каталоге {len(self.rows)}")
 
         self.work("Читаю активное поколение…", run, done)
 
@@ -290,8 +334,11 @@ def main():
     parser.add_argument("--list-json", action="store_true", help="print the local inventory")
     args = parser.parse_args()
     if args.list_json:
-        root = args.config.resolve()
-        configured = backend.catalog(root) if (root / "flake.nix").is_file() else {}
+        try:
+            root = backend.config_directory(args.config)
+            configured = backend.catalog(root)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            parser.exit(1, f"{error}\n")
         print(json.dumps([asdict(row) for row in backend.items(configured, desktop_inventory()).values()],
                          ensure_ascii=False))
         return 0

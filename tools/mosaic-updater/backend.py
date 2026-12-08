@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -48,16 +49,46 @@ class Release:
     build: str = ""
 
 
-def command(*args, timeout=180):
-    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+def command(*args, timeout=180, cwd=None):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                            check=False, cwd=cwd)
     if result.returncode:
         raise RuntimeError(result.stderr.strip()[-1800:] or f"{args[0]} завершился с кодом {result.returncode}")
     return result.stdout
 
 
+def config_directory(value):
+    entered = str(value).strip()
+    if not entered:
+        raise ValueError("Укажите папку NIXOS-CONFIG.")
+
+    def candidate(text):
+        path = Path(text).expanduser()
+        return path.parent if path.name == "flake.nix" and path.is_file() else path
+
+    raw = candidate(entered)
+    if (raw / "flake.nix").is_file():
+        return raw.resolve()
+    if not raw.exists() and any(char in entered for char in "\\\"'"):
+        try:
+            unescaped = " ".join(shlex.split(entered))
+        except ValueError:
+            unescaped = ""
+        if unescaped:
+            path = candidate(unescaped)
+            if (path / "flake.nix").is_file():
+                return path.resolve()
+            if path.exists():
+                raw = path
+    if raw.is_dir():
+        raise ValueError(f"В папке {raw} отсутствует flake.nix.")
+    raise ValueError(f"Папка NIXOS-CONFIG не найдена: {raw}")
+
+
 def catalog(root):
+    # Keep the actual path out of the flake reference, where spaces and # are special.
     return json.loads(command(*NIX, "eval", "--no-update-lock-file", "--json",
-                              f"path:{root}#mosaicUpdaterCatalog"))
+                              "path:.#mosaicUpdaterCatalog", cwd=root))
 
 
 def package_parts(path):
@@ -177,7 +208,7 @@ def stage(root, destination):
 
 
 def update_inputs(staged, *names):
-    command(*NIX, "flake", "update", "--flake", f"path:{staged}", *names)
+    command(*NIX, "flake", "update", "--flake", "path:.", *names, cwd=staged)
 
 
 def compare_sources(root, rows):
@@ -261,8 +292,8 @@ def write_update(root, item, release):
             if resolved[item.name]["version"] != item.latest:
                 raise RuntimeError("Последняя доступная версия изменилась. Повтори проверку.")
             command(*NIX, "eval", "--no-update-lock-file", "--raw",
-                    f"path:{staged}#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
-                    timeout=300)
+                    "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
+                    timeout=300, cwd=staged)
             if any((root / name).read_bytes() != content for name, content in original.items()):
                 raise RuntimeError("Конфигурация изменилась во время проверки. Повтори проверку.")
             destination = root / target
