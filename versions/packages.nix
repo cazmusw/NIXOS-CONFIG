@@ -2,6 +2,19 @@
 # attribute: optional package attribute path (e.g. "firefox-esr").
 # expectedVersion: optional assertion; checks a version, does not change it.
 {
+  gdlauncher-carbon = {
+    source = "stable";
+    expectedVersion = "2.0.40";
+  };
+  lmstudio = {
+    source = "unstable";
+    expectedVersion = "0.4.30-2";
+  };
+  rust-rover = {
+    source = "stable";
+    attribute = "jetbrains.rust-rover";
+    expectedVersion = "2026.3.2";
+  };
   git = { source = "stable"; };
   nano = { source = "stable"; };
   curl = { source = "stable"; };

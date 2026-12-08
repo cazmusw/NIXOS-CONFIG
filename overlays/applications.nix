@@ -24,8 +24,33 @@ let
        else package;
   xpipe = versions.packages.xpipe or {};
   protonGe = versions.packages.proton-ge-bin or {};
+  desktopApps = import ../versions/desktop-apps.nix;
+  desktopPackages = {
+    gdlauncher-carbon = prev.gdlauncher-carbon.overrideAttrs (_: {
+      inherit (desktopApps.gdlauncher-carbon) version;
+      src = prev.appimageTools.extract {
+        pname = "gdlauncher-carbon";
+        inherit (desktopApps.gdlauncher-carbon) version;
+        src = prev.fetchurl { inherit (desktopApps.gdlauncher-carbon) url hash; };
+      };
+    });
+    lmstudio = sources.nixpkgs-unstable.callPackage
+      "${inputs.nixpkgs-unstable}/pkgs/by-name/lm/lmstudio/linux.nix" {
+        pname = "lmstudio";
+        inherit (desktopApps.lmstudio) version url hash;
+        inherit (sources.nixpkgs-unstable.lmstudio) meta;
+        passthru = {};
+      };
+    rust-rover = prev.jetbrains.rust-rover.overrideAttrs (old: {
+      inherit (desktopApps.rust-rover) version;
+      passthru = (old.passthru or {}) // {
+        inherit (desktopApps.rust-rover) buildNumber;
+      };
+      src = prev.fetchurl { inherit (desktopApps.rust-rover) url hash; };
+    });
+  };
   selected =
-  (builtins.mapAttrs resolve versions.packages) // lib.optionalAttrs (versions.labwc.version != null) {
+  (builtins.mapAttrs resolve versions.packages) // desktopPackages // lib.optionalAttrs (versions.labwc.version != null) {
     labwc = (resolve "labwc" versions.packages.labwc).overrideAttrs (old: {
       inherit (versions.labwc) version;
       src = sources.nixpkgs-unstable.fetchFromGitHub {

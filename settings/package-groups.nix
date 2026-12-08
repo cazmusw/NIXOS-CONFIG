@@ -7,8 +7,9 @@
   internet = [ "firefox" "ayugram-desktop" ];
   audio = [ "easyeffects" ];
   remote = [ "xpipe" ];
-  games = [ "prismlauncher" ];
+  games = [ "prismlauncher" "gdlauncher-carbon" ];
+  development = [ "rust-rover" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];
-  assistants = [ "chatgpt" ];
+  assistants = [ "chatgpt" "lmstudio" ];
 }
