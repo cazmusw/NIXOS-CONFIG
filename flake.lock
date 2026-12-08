@@ -83,11 +83,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1796656547,
-        "narHash": "sha256-FLlHCgBXD5Q6vb/e5gNtW6nCEUdHeVJfx8JzC8fzWeI=",
+        "lastModified": 1796706820,
+        "narHash": "sha256-lhnBkd7TwZp2+bml355CNvEogyregg9AGWsnOSjW32Q=",
         "owner": "cazmusw",
         "repo": "VibeShell",
-        "rev": "1becd2ea9daad8fb5a734f1c8fd4e8a2b4bf8746",
+        "rev": "fe2e5eb10f91bb9975862d347d475329e2126c02",
         "type": "github"
       },
       "original": {
