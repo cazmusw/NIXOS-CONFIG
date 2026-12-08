@@ -11,7 +11,7 @@ case "${1:-}" in
   --check) mode=check ;;
   -h|--help)
     printf '%s\n' 'Использование: sudo bash install.sh [--check]' \
-      'Без аргументов: установка поколения для следующей загрузки и обновление VibeShell в текущем сеансе.' \
+      'Без аргументов: сборка и активация поколения NixOS в текущем сеансе.' \
       '--check: только сборка, без изменения /etc/nixos; sudo не обязателен.'
     exit 0 ;;
   *) printf 'Неизвестный аргумент: %s\n' "$1" >&2; exit 2 ;;
@@ -49,7 +49,7 @@ success=0
 cleanup() {
   local status=$?
   trap - EXIT INT TERM HUP
-  # Restore config files if publishing or preparing the boot generation failed.
+  # Restore config files if publishing or switching the generation failed.
   if [[ "$mode" == install && "$success" == 0 && "$new_installed" == 1 ]]; then
     local failed_dir
     failed_dir=$(mktemp -d "$ETC_DIR/nixos.failed.XXXXXXXX")
@@ -58,7 +58,7 @@ cleanup() {
     else
       printf 'Не удалось переместить новый конфиг. Резервная копия: %s\n' "$backup_dir" >&2
     fi
-    printf 'Для отката загрузочного поколения: sudo nixos-rebuild boot --rollback\n' >&2
+    printf 'Если новое поколение уже выбрано, для отката: sudo nixos-rebuild switch --rollback\n' >&2
   fi
   if [[ "$success" == 0 && "$old_moved" == 1 ]]; then
     if [[ ! -e "$ETC_DIR/nixos" && ! -L "$ETC_DIR/nixos" ]] && mv -T -- "$backup_dir" "$ETC_DIR/nixos"; then
@@ -106,10 +106,10 @@ fi
 mv -T -- "$stage_dir" "$ETC_DIR/nixos"
 stage_dir=''
 new_installed=1
-printf 'Подготовка поколения для следующей загрузки…\n'
-nixos-rebuild boot --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file --max-jobs 1 --cores 2
+printf 'Применение нового поколения NixOS…\n'
+nixos-rebuild switch --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file --max-jobs 1 --cores 2
 success=1
-printf 'Настройки установлены в %s/nixos для следующей загрузки.\n' "$ETC_DIR"
+printf 'Поколение NixOS активировано. Уже открытые приложения нужно запустить заново.\n'
 [[ -z "$backup_dir" ]] || printf 'Предыдущие файлы: %s\n' "$backup_dir"
 
 desktop_user=${SUDO_USER:-}
@@ -142,6 +142,6 @@ fi
 if ! runuser -u "$desktop_user" -- env XDG_RUNTIME_DIR="$runtime" \
   DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus" \
   bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
-  printf 'Загрузочное поколение готово. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
+  printf 'Поколение NixOS активировано. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
   exit 1
 fi

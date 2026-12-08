@@ -5,6 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     vibeshell.url = "github:cazmusw/VibeShell";
+    discord-phoenix.url = "git+https://tangled.org/neoney.tngl.sh/discord-phoenix-nix";
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
@@ -12,6 +13,7 @@
     let
       system = "x86_64-linux";
       updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
+      discordPhoenix = inputs.discord-phoenix.packages.${system}.discord-phoenix;
       versions = import ./versions;
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
@@ -23,7 +25,8 @@
           ./hosts/nixos
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [ (updater pkgs) ];
+            environment.systemPackages = [ (updater pkgs) discordPhoenix ];
+            xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
             environment.etc."mosaic-updater/catalog.json".text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
           })
@@ -49,6 +52,11 @@
             value = { inherit (entry) title version; source = "upstream"; };
           }) (versions.craft ++ [ versions.idea ]));
         in packageRows // configuredRows // pins // {
+          discord-phoenix = {
+            title = "Discord Phoenix";
+            version = discordPhoenix.version;
+            source = "discord-phoenix";
+          };
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
           "proton-ge-bin" = {
             title = "GE-Proton";

@@ -146,7 +146,8 @@ class Window(Gtk.ApplicationWindow):
             self.list.remove(child)
         for key, item in sorted(self.rows.items(), key=lambda pair: (not pair[1].update, pair[1].title.casefold())):
             sources = {"nixpkgs": "NixOS", "nixpkgs-unstable": "NixOS Unstable",
-                       "vibeshell": "GitHub", "upstream": "Официальный релиз"}
+                       "vibeshell": "GitHub", "discord-phoenix": "Tangled",
+                       "upstream": "Официальный релиз"}
             row = Gtk.ListBoxRow()
             row.item = item
             row.key = key
@@ -336,7 +337,7 @@ class Window(Gtk.ApplicationWindow):
                 self.status.set_text("Команда установки скопирована")
 
         self.ask("Установить поколение NixOS?",
-                 "Установщик соберёт поколение для следующей загрузки и обновит Mosaic в текущем сеансе.",
+                 "Установщик активирует поколение в текущем сеансе. Новые версии приложений откроются при следующем запуске. Некоторые системные службы могут перезапуститься.",
                  launch)
 
 

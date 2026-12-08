@@ -4,9 +4,9 @@
   terminal = [ "git" "nano" "curl" "pciutils" "htop" "jq" "zip" "unzip" ];
   desktop = [ "alacritty" "fuzzel" "swaylock" "swayidle" "swaybg"
     "xwayland" "wl-clipboard" "brightnessctl" "pavucontrol" "libnotify" "xdg-utils" ];
-  internet = [ "firefox" "ayugram-desktop" "discord" ];
+  internet = [ "firefox" "ayugram-desktop" ];
+  audio = [ "easyeffects" ];
   remote = [ "xpipe" ];
-  development = [ "vscode" ];
   games = [ "prismlauncher" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];

@@ -23,8 +23,7 @@
   xdg-utils = { source = "stable"; };
   firefox = { source = "stable"; };
   ayugram-desktop = { source = "stable"; };
-  discord = { source = "unstable"; };
-  vscode = { source = "stable"; };
+  easyeffects = { source = "stable"; };
   prismlauncher = { source = "stable"; };
   grim = { source = "stable"; };
   flameshot = { source = "stable"; };

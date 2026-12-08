@@ -1,3 +1,5 @@
+import fcntl
+import hashlib
 import os
 from pathlib import Path
 import select
@@ -41,13 +43,40 @@ class ProfileLockTest(unittest.TestCase):
             "sys.stdin.buffer.read(1)\n"
         )
         self.umu.chmod(0o700)
+        self.systemd_run = root / "systemd-run"
+        self.systemd_run.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "unit = next(arg.removeprefix('--unit=') for arg in sys.argv if arg.startswith('--unit='))\n"
+            "Path(os.environ['XDG_DATA_HOME'], unit).write_text(str(os.getpid()))\n"
+            "command = sys.argv[sys.argv.index('--') + 1:]\n"
+            "os.execv(command[0], command)\n"
+        )
+        self.systemd_run.chmod(0o700)
+        self.systemctl = root / "systemctl"
+        self.systemctl.write_text(
+            f"#!{sys.executable}\n"
+            "import os, signal, sys\n"
+            "from pathlib import Path\n"
+            "record = Path(os.environ['XDG_DATA_HOME'], sys.argv[-1])\n"
+            "try:\n"
+            "    pid = int(record.read_text())\n"
+            "    os.kill(pid, 0)\n"
+            "except (FileNotFoundError, ProcessLookupError):\n"
+            "    sys.exit(3)\n"
+            "if 'stop' in sys.argv:\n"
+            "    record.unlink()\n"
+            "    os.kill(pid, signal.SIGTERM)\n"
+        )
+        self.systemctl.chmod(0o700)
 
-    def command(self, exe):
+    def command(self, exe, *options):
         return [sys.executable, str(LAUNCHER), str(self.setpriv), str(self.umu),
-                "/fixture/proton", "--", str(exe)]
+                "/fixture/proton", str(self.systemd_run), str(self.systemctl), *options, "--", str(exe)]
 
-    def start(self, exe):
-        process = subprocess.Popen(self.command(exe), env=self.env, stdin=subprocess.PIPE,
+    def start(self, exe, *options):
+        process = subprocess.Popen(self.command(exe, *options), env=self.env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.reap, process)
         self.assertTrue(select.select([process.stdout], [], [], 5)[0])
@@ -65,7 +94,7 @@ class ProfileLockTest(unittest.TestCase):
         other = self.start(self.other)
         duplicate = subprocess.run(self.command(self.alias), env=self.env, input="",
                                    capture_output=True, text=True, timeout=5)
-        self.assertEqual(duplicate.returncode, 1, duplicate)
+        self.assertEqual(duplicate.returncode, 75, duplicate)
         self.assertIn("already running", duplicate.stderr)
         self.assertEqual(duplicate.stdout, "")
         self.assertIsNone(other.poll())
@@ -73,9 +102,33 @@ class ProfileLockTest(unittest.TestCase):
         first.communicate(input="", timeout=5)
         self.assertEqual(first.returncode, 0)
         restarted = self.start(self.alias)
-        restarted.kill()
-        restarted.communicate(timeout=5)
-        self.start(self.exe)
+        restarted.communicate(input="", timeout=5)
+        self.assertEqual(restarted.returncode, 0)
+
+    def test_confirmed_restart_stops_only_the_same_program(self):
+        first = self.start(self.exe)
+        other = self.start(self.other)
+        restarted = self.start(self.alias, "--restart")
+        first.communicate(timeout=5)
+        self.assertIsNone(other.poll())
+        self.assertIsNone(restarted.poll())
+        unit = "mosaic-windows-" + hashlib.sha256(os.fsencode(self.exe)).hexdigest() + ".scope"
+        self.assertTrue((Path(self.env["XDG_DATA_HOME"]) / unit).exists())
+        restarted.communicate(input="", timeout=5)
+        other.communicate(input="", timeout=5)
+
+    def test_restart_does_not_interrupt_another_start_or_stop(self):
+        first = self.start(self.exe)
+        key = hashlib.sha256(os.fsencode(self.exe)).hexdigest()
+        operation = Path(self.env["XDG_DATA_HOME"], "mosaic-shell", "windows-proton",
+                         ".locks", f"{key}.launch")
+        with operation.open("rb") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            blocked = subprocess.run(self.command(self.exe, "--restart"), env=self.env,
+                                     input="", capture_output=True, text=True, timeout=5)
+        self.assertIn("still starting or stopping", blocked.stderr)
+        self.assertIsNone(first.poll())
+        first.communicate(input="", timeout=5)
 
 
 if __name__ == "__main__":

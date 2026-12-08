@@ -116,7 +116,7 @@ esac
         backups = list(self.etc.glob('nixos.backup.*'))
         self.assertEqual(len(backups), 1)
         self.assertEqual((backups[0] / 'old.nix').read_text(), 'old settings')
-        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\n')
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\n')
 
     def start_user_bus(self):
         bus = socket.socket(socket.AF_UNIX)
@@ -128,7 +128,7 @@ esac
         result = self.run_install(SUDO_USER='desktop-test-user')
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = (self.root / 'commands').read_text().splitlines()
-        self.assertEqual(commands[:2], ['build', 'boot'])
+        self.assertEqual(commands[:2], ['build', 'switch'])
         self.assertEqual(
             [command for command in commands if command.startswith('restart')],
             ['restart mosaic-services.service mosaic-shell.service'])
@@ -142,7 +142,7 @@ esac
         self.start_user_bus()
         result = self.run_install(SUDO_USER='desktop-test-user', INACTIVE='3')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\nis-active --quiet mosaic-shell.service\n')
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\nis-active --quiet mosaic-shell.service\n')
 
     def test_root_install_refreshes_the_only_active_local_wayland_session(self):
         self.start_user_bus()
@@ -156,7 +156,7 @@ esac
         result = self.run_install(SUDO_USER='root', DISPLAY_SESSIONS='two')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('несколько активных сеансов', result.stdout)
-        self.assertEqual((self.root / 'commands').read_text(), 'build\nboot\n')
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\n')
 
     def test_live_shell_gets_launcher_from_the_prepared_generation(self):
         self.start_user_bus()
@@ -229,7 +229,7 @@ fi
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.target / 'old.nix').read_text(), 'old settings')
         self.assertFalse((self.target / 'new.nix').exists())
-        self.assertIn('boot --rollback', result.stderr)
+        self.assertIn('switch --rollback', result.stderr)
 
     def test_first_install_without_existing_directory(self):
         shutil.rmtree(self.target)
@@ -245,7 +245,7 @@ fi
         self.assertFalse(self.target.exists())
         failed = list(self.etc.glob('nixos.failed.*/config/new.nix'))
         self.assertEqual(len(failed), 1)
-        self.assertIn('boot --rollback', result.stderr)
+        self.assertIn('switch --rollback', result.stderr)
 
     def test_missing_lockfile_fails_before_build(self):
         (self.source / 'flake.lock').unlink()

@@ -2,16 +2,30 @@
 let
   session = "wayland-session@labwc.desktop.target";
   fileManager = "org.mosaic.Files.desktop";
-  # A saved Thunar association takes precedence over the system XDG default.
-  migrateFileManager = pkgs.writeShellScript "vibeshell-directory-default" ''
+  # Explicitly migrate old user defaults that override the system MIME configuration.
+  migrateDefaults = pkgs.writeShellScript "vibeshell-mime-defaults" ''
     mimeapps="''${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
-    if [ -r "$mimeapps" ] && ${pkgs.gawk}/bin/awk '
-      /^\[/ { defaults = ($0 == "[Default Applications]") }
-      defaults && /^inode\/directory=(thunar\.desktop|org\.xfce\.Thunar\.desktop)(;|$)/ { found = 1 }
-      END { exit !found }
-    ' "$mimeapps"; then
-      exec ${pkgs.glib.bin}/bin/gio mime inode/directory ${fileManager}
-    fi
+    [ -r "$mimeapps" ] || exit 0
+    ${pkgs.gawk}/bin/awk '
+      /^\[/ { section = $0 }
+      section == "[Default Applications]" && /^inode\/directory=(thunar\.desktop|org\.xfce\.Thunar\.desktop)(;|$)/ {
+        print "inode/directory ${fileManager}"
+      }
+      /^text\/plain=/ {
+        old_code = /^text\/plain=(code\.desktop|com\.visualstudio\.code\.desktop)(;|$)/
+        if (section == "[Default Applications]") {
+          text_default = 1
+          code_default = old_code
+        } else if (section == "[Added Associations]") {
+          code_added = old_code
+        }
+      }
+      END {
+        if (code_default || (!text_default && code_added)) print "text/plain idea.desktop"
+      }
+    ' "$mimeapps" | while read -r type desktop; do
+      ${pkgs.glib.bin}/bin/gio mime "$type" "$desktop"
+    done
   '';
   sessionService = {
     after = [ session "graphical-session.target" "wayland-session-waitenv.service" ];
@@ -51,7 +65,7 @@ in
     wants = [ "mosaic-services.service" ];
     after = sessionService.after ++ [ "mosaic-services.service" ];
     serviceConfig = {
-      ExecStartPre = "-${migrateFileManager}";
+      ExecStartPre = "-${migrateDefaults}";
       ExecStart = "${vibeshell}/bin/mosaic-shell";
       # Applications launched through GIO can share this cgroup.
       OOMPolicy = "continue";
