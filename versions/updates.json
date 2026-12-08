@@ -1,1 +1,18 @@
-{}
+{
+  "xpipe": {
+    "expectedVersion": "24.14",
+    "archiveHash": "sha256-8uso8yTzAf5WjS3e3EZCx0oDivuUHg+jMm8GebBicPc="
+  },
+  "pdfcraft": {
+    "version": "0.23.2",
+    "sha256": "8d92fda7d2f6d0c61cb753f025454197a5f4b6d0fe90fa6ce887fd2a0a7a5459"
+  },
+  "wordcraft": {
+    "version": "0.20.2",
+    "sha256": "d93a0786df18ccf1721329fb8f7ce6e8e5b55b69183030e2f807587cbea7f490"
+  },
+  "photocraft": {
+    "version": "0.24.3",
+    "sha256": "d1b2cc99ccabc8f9633f982df79fa7d16a93120ab6b7104b5256d07405ac6cb7"
+  }
+}
