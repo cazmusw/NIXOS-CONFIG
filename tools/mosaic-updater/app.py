@@ -150,7 +150,8 @@ class Window(Gtk.ApplicationWindow):
             row = Gtk.ListBoxRow()
             row.item = item
             row.key = key
-            line = self.line((item.title, item.installed, item.configured, item.latest,
+            latest = item.latest or ("Нет данных" if item.check_error else "")
+            line = self.line((item.title, item.installed, item.configured, latest,
                               sources.get(item.source, item.source) or "Вне конфига"))
             if item.update:
                 line.get_first_child().add_css_class("accent")
@@ -169,10 +170,15 @@ class Window(Gtk.ApplicationWindow):
         self.path.set_sensitive(not self.busy)
         self.browse.set_sensitive(not self.busy)
         self.open.set_sensitive(not self.busy)
+        self.details.set_tooltip_text(None)
         if not row:
             self.details.set_text("")
             return
         item = row.item
+        if item.check_error:
+            self.details.set_text(item.check_error[:350])
+            self.details.set_tooltip_text(item.check_error)
+            return
         if item.details:
             self.details.set_text(item.details[:350])
         elif not item.source:
@@ -258,16 +264,23 @@ class Window(Gtk.ApplicationWindow):
             self.path.set_text(str(directory))
             self.releases = {}
             self.show_rows()
-            self.status.set_text(f"В каталоге {len(self.rows)}")
+            self.check_updates()
 
         self.work("Читаю активное поколение…", run, done)
 
     def check_updates(self, *_):
+        if self.busy or self.directory is None:
+            return
+
         def done(result):
             self.rows, self.releases = result
             self.show_rows()
             total = len({row.name for row in self.rows.values() if row.update})
-            self.status.set_text(f"Доступно обновлений: {total}")
+            missing = len({row.name for row in self.rows.values() if row.check_error})
+            status = f"Доступно обновлений: {total}"
+            if missing:
+                status += f" · Без данных: {missing}"
+            self.status.set_text(status)
 
         self.work("Проверяю источники версий…",
                   lambda: backend.compare_sources(self.directory, self.rows), done)

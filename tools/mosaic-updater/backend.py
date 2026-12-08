@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -27,6 +28,7 @@ REPOSITORIES = {
 }
 NIX_OUTPUTS = re.compile(r"-(?:bin|out|dev|doc|man|lib|info|steamcompattool)$")
 VERSION_PARTS = re.compile(r"[0-9]+|[a-z]+")
+USER_AGENT = {"User-Agent": "Mosaic-Updater/0.1"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class Item:
     source: str = ""
     update: bool = False
     details: str = ""
+    check_error: str = ""
 
 
 @dataclass(frozen=True)
@@ -161,9 +164,26 @@ def items(configured, desktops):
 
 
 def request(url, as_json=True):
-    with urlopen(Request(url, headers={"User-Agent": "Mosaic-Updater/0.1"}), timeout=12) as result:
+    with urlopen(Request(url, headers=USER_AGENT), timeout=12) as result:
         body = result.read(2 * 1024 * 1024)
     return json.loads(body) if as_json else body.decode("utf-8").strip()
+
+
+def github_release(repo):
+    try:
+        release = request(f"https://api.github.com/repos/{repo}/releases/latest")
+        return release["tag_name"], release["assets"]
+    except HTTPError as error:
+        if error.code != 429 and (error.code != 403 or error.headers.get("X-RateLimit-Remaining") != "0"):
+            raise
+
+    page = f"https://github.com/{repo}/releases"
+    with urlopen(Request(f"{page}/latest", headers=USER_AGENT), timeout=12) as response:
+        location = response.geturl()
+    prefix = f"{page}/tag/"
+    if not location.startswith(prefix):
+        raise ValueError("GitHub не указал тег последнего релиза.")
+    return location.removeprefix(prefix), None
 
 
 def upstream(name):
@@ -180,8 +200,7 @@ def upstream(name):
         return Release(version, url, digest, build)
 
     repo = REPOSITORIES[name]
-    release = request(f"https://api.github.com/repos/{repo}/releases/latest")
-    tag = release["tag_name"]
+    tag, assets = github_release(repo)
     version = tag.removeprefix("v")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,62}", version):
         raise ValueError("Неподдерживаемый тег выпуска")
@@ -191,8 +210,14 @@ def upstream(name):
         "xpipe": f"xpipe-portable-linux-x86_64.tar.gz",
         "proton-ge-bin": f"{tag}-x86_64.tar.gz",
     }.get(name, f"{name}-{version}-linux-x86_64.AppImage")
-    url = f"https://github.com/{repo}/releases/download/{tag}/{filename}"
-    asset = next((asset for asset in release["assets"] if asset["name"] == filename), None)
+    path = f"/{repo}/releases/download/{tag}/{filename}"
+    url = f"https://github.com{path}"
+    if assets is None:
+        page = request(f"https://github.com/{repo}/releases/expanded_assets/{tag}", as_json=False)
+        if f'href="{path}"' in page:
+            return Release(version, url)
+        assets = []
+    asset = next((asset for asset in assets if asset["name"] == filename), None)
     if not asset:
         raise ValueError("В выпуске нет архива Linux x86_64 для этой конфигурации")
     return Release(version, url, (asset.get("digest") or "").removeprefix("sha256:"))
@@ -216,15 +241,15 @@ def compare_sources(root, rows):
     errors = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         pending = {pool.submit(upstream, name): name for name in names}
-        with tempfile.TemporaryDirectory(prefix="mosaic-updates-") as directory:
-            staged = Path(directory) / "config"
-            stage(root, staged)
-            try:
+        try:
+            with tempfile.TemporaryDirectory(prefix="mosaic-updates-") as directory:
+                staged = Path(directory) / "config"
+                stage(root, staged)
                 update_inputs(staged)
                 candidates = catalog(staged)
-            except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
-                candidates = {}
-                errors["Nix"] = str(error)
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+            candidates = {}
+            errors["Nix"] = str(error)
 
         releases = {}
         for future in concurrent.futures.as_completed(pending):
@@ -237,15 +262,22 @@ def compare_sources(root, rows):
     result = {}
     for key, row in rows.items():
         name = row.name
-        newer = releases[name].version if name in releases else candidates.get(name, {}).get("version", "")
-        if row.source == "upstream" and name not in releases:
-            newer = ""
+        if row.source == "upstream":
+            release = releases.get(name)
+            newer = release.version if release else ""
+            error = errors.get(name, "")
+        elif row.source:
+            newer = candidates.get(name, {}).get("version", "")
+            error = errors.get("Nix", "")
+        else:
+            newer, error = "", ""
+        if row.source and not newer and not error:
+            error = "Источник не сообщил версию для этого пакета."
         if name == "mosaic-shell-tools":
             update = bool(newer and newer != row.configured)
         else:
             update = bool(newer and version_key(newer) > version_key(row.configured))
-        result[key] = replace(row, latest=newer, update=update,
-                               details=errors.get(name, errors.get("Nix", "") if row.source not in ("", "upstream") else row.details))
+        result[key] = replace(row, latest=newer, update=update, check_error=error)
     return result, releases
 
 
