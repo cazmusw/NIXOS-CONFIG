@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mosaic Updates
+Name[ru]=Обновления Mosaic
+Exec=mosaic-updater
+Icon=system-software-update
+Categories=System;Settings;
+Terminal=false

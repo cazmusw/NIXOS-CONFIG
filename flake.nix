@@ -9,15 +9,58 @@
   };
 
   outputs = inputs@{ nixpkgs, ... }:
-    let system = "x86_64-linux";
+    let
+      system = "x86_64-linux";
+      updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
+      versions = import ./versions;
+      channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
+      packages.${system}.mosaic-updater = updater (import nixpkgs { inherit system; });
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.vibeshell = inputs.vibeshell.packages.${system}.default;
         modules = [
           ./hosts/nixos
-          { nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ]; }
+          ({ pkgs, ... }: {
+            nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
+            environment.systemPackages = [ (updater pkgs) ];
+            environment.etc."mosaic-updater/catalog.json".text =
+              builtins.toJSON inputs.self.mosaicUpdaterCatalog;
+          })
         ];
       };
+      mosaicUpdaterCatalog =
+        let
+          systemConfig = inputs.self.nixosConfigurations.nixos;
+          inherit (systemConfig) pkgs;
+          installed = builtins.filter (item: item ? pname && item ? version)
+            systemConfig.config.environment.systemPackages;
+          packageRows = builtins.listToAttrs (map (item: {
+            name = item.pname;
+            value = { version = item.version; title = item.pname; source = "nixpkgs"; };
+          }) installed);
+          configuredRows = builtins.mapAttrs (name: config: {
+            version = pkgs.${name}.version or "";
+            title = name;
+            source = channels.${config.source} or config.source;
+          }) versions.packages;
+          pins = builtins.listToAttrs (map (entry: {
+            inherit (entry) name;
+            value = { inherit (entry) title version; source = "upstream"; };
+          }) (versions.craft ++ [ versions.idea ]));
+        in packageRows // configuredRows // pins // {
+          labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
+          "proton-ge-bin" = {
+            title = "GE-Proton";
+            version = pkgs.proton-ge-bin.version;
+            source = "upstream";
+          };
+          xpipe = { title = "XPipe"; version = pkgs.xpipe.version; source = "upstream"; };
+          "mosaic-shell-tools" = {
+            title = "VibeShell";
+            version = inputs.vibeshell.shortRev or inputs.vibeshell.rev or "local";
+            source = "vibeshell";
+          };
+        };
     };
 }
