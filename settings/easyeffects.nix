@@ -19,12 +19,18 @@
     };
   };
   "easyeffectsrc" = {
+    "EffectsPipelines" = {
+      processAllOutputs = false;
+    };
     "StreamInputs" = {
+      listenToMic = false;
+      listenToMicIncludesOutputEffects = false;
       plugins = "deepfilternet#0,equalizer#0,compressor#0,limiter#0";
       visiblePage = "pluginsPage";
       visiblePlugin = "deepfilternet#0";
     };
     "StreamOutputs" = {
+      plugins = "";
       visiblePage = "pluginsPage";
     };
     "Window" = {
