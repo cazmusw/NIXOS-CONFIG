@@ -1,4 +1,4 @@
-"""Launch Windows applications with Proton under the desktop user's account."""
+"""Launch Windows applications under the desktop user's account."""
 
 import argparse
 import fcntl
@@ -39,11 +39,16 @@ def scope_active(systemctl, unit):
                           timeout=5).returncode == 0
 
 
-def start_application(args, exe, prefix, unit):
-    env = dict(os.environ, WINEPREFIX=str(prefix), PROTONPATH=str(args.proton),
-               GAMEID="umu-default", STORE="none")
-    if env.get("WAYLAND_DISPLAY") and not env.get("DISPLAY"):
-        env.setdefault("PROTON_ENABLE_WAYLAND", "1")
+def start_application(args, exe, prefix, unit, use_wine):
+    env = dict(os.environ, WINEPREFIX=str(prefix))
+    runner = args.wine if use_wine else args.umu
+    if use_wine:
+        # LoliLand ships Java and Chromium and does not need Mono or Gecko.
+        env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
+    else:
+        env.update(PROTONPATH=str(args.proton), GAMEID="umu-default", STORE="none")
+        if env.get("WAYLAND_DISPLAY") and not env.get("DISPLAY"):
+            env.setdefault("PROTON_ENABLE_WAYLAND", "1")
     if exe.name.casefold() == "loliland.exe":
         # Use JBR's TCP loopback fallback for the bundled launcher.
         option = r"-Djdk.net.unixdomain.tmpdir=C:\mosaic-no-unix-sockets"
@@ -53,13 +58,14 @@ def start_application(args, exe, prefix, unit):
     return subprocess.Popen([
         args.systemd_run, "--user", "--scope", "--quiet", "--collect",
         "--expand-environment=no", f"--unit={unit}", "--property=TimeoutStopSec=5s", "--",
-        args.setpriv, "--no-new-privs", "--", args.umu, exe,
+        args.setpriv, "--no-new-privs", "--", runner, exe,
     ], cwd=exe.parent, env=env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restart", action="store_true")
+    parser.add_argument("--wine", type=Path)
     parser.add_argument("setpriv", type=Path)
     parser.add_argument("umu", type=Path)
     parser.add_argument("proton", type=Path)
@@ -75,10 +81,13 @@ def main():
         raise ValueError("Choose a readable local .exe file")
 
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    root = private_dir(data / "mosaic-shell/windows-proton")
+    use_wine = args.wine is not None and exe.name.casefold() == "loliland.exe"
+    proton_root = private_dir(data / "mosaic-shell/windows-proton")
+    root = private_dir(proton_root.with_name("windows-wine")) if use_wine else proton_root
     key = hashlib.sha256(os.fsencode(exe)).hexdigest()
     prefix = private_dir(root / key)
-    locks = private_dir(root / ".locks")
+    # Keep one lock and one scope per executable across both launchers.
+    locks = private_dir(proton_root / ".locks")
     unit = f"mosaic-windows-{key}.scope"
     with open_lock(locks / key) as handle:
         # Keep the scope identity stable while stopping or starting its processes.
@@ -102,7 +111,7 @@ def main():
                         "The previous Windows launch is still stopping or started with an older Mosaic launcher."
                     )
 
-            process = start_application(args, exe, prefix, unit)
+            process = start_application(args, exe, prefix, unit, use_wine)
             deadline = time.monotonic() + 2
             while process.poll() is None and time.monotonic() < deadline:
                 if scope_active(args.systemctl, unit):

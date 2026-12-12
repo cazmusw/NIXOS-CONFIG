@@ -131,5 +131,36 @@ class ProfileLockTest(unittest.TestCase):
         first.communicate(input="", timeout=5)
 
 
+    def test_only_loliland_uses_wine_with_a_separate_prefix(self):
+        root = self.exe.parent
+        loliland = root / "LoliLand.exe"
+        loliland.touch()
+        wine = root / "wine"
+        wine.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "assert Path(sys.argv[1]).name == 'LoliLand.exe'\n"
+            "assert Path(os.environ['WINEPREFIX']).parent.name == 'windows-wine'\n"
+            "assert 'jdk.net.unixdomain.tmpdir' in os.environ['JAVA_TOOL_OPTIONS']\n"
+            "assert 'winemenubuilder.exe=d' in os.environ['WINEDLLOVERRIDES']\n"
+            "print('Wine started')\n"
+        )
+        wine.chmod(0o700)
+        command = self.command(loliland, "--wine", str(wine))
+        previous = self.start(loliland)
+        duplicate = subprocess.run(command, env=self.env, input="",
+                                   capture_output=True, text=True, timeout=5)
+        self.assertEqual(duplicate.returncode, 75, duplicate)
+        previous.communicate(input="", timeout=5)
+        result = subprocess.run(command, env=self.env, input="", capture_output=True,
+                                text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "Wine started")
+        proton = self.start(self.exe, "--wine", str(wine))
+        proton.communicate(input="", timeout=5)
+        self.assertEqual(proton.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

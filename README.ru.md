@@ -119,6 +119,13 @@ Super+D открывает центр приложений VibeShell. Если �
 источника в `versions/packages.nix`. Специальные настройки приложения размещай
 в `modules/applications/` и подключай через его `default.nix`.
 
+## Запуск Windows-приложений
+
+При открытии `.exe` из Mosaic используется Proton. `LoliLand.exe` запускается
+через Wine с отдельным профилем в `mosaic-shell/windows-wine` под `XDG_DATA_HOME`
+или `~/.local/share`. На XWayland лаунчер использует X11. Данные прежнего
+профиля Proton остаются доступны в `mosaic-shell/windows-proton`.
+
 ## Установка одним скриптом
 
 Из папки этой конфигурации:
