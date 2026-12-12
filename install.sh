@@ -80,9 +80,11 @@ work_dir=$(mktemp -d "${TMPDIR:-/tmp}/nixos-install.XXXXXXXX")
 mkdir -- "$work_dir/config"
 cp -a -- "$SOURCE_DIR/." "$work_dir/config/"
 flake="path:$work_dir/config#nixosConfigurations.nixos.config.system.build.toplevel"
+# Keep both stages on the local daemon by default, including under sudo.
+export NIX_REMOTE="${NIX_REMOTE:-daemon}"
 printf 'Сборка конфигурации nixos…\n'
 system=$(nix --extra-experimental-features 'nix-command flakes' build \
-  "$flake" --no-link --no-update-lock-file --print-build-logs --print-out-paths --max-jobs 1 --cores 2)
+  "$flake" --no-link --no-update-lock-file --print-build-logs --print-out-paths --max-jobs 1 --cores 1)
 
 if [[ "$mode" == check ]]; then
   printf 'Сборка успешна. /etc/nixos не изменён, система не переключалась.\n'
@@ -107,7 +109,7 @@ mv -T -- "$stage_dir" "$ETC_DIR/nixos"
 stage_dir=''
 new_installed=1
 printf 'Применение нового поколения NixOS…\n'
-nixos-rebuild switch --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file --max-jobs 1 --cores 2
+nixos-rebuild switch --flake "path:$ETC_DIR/nixos#nixos" --no-update-lock-file --max-jobs 1 --cores 1
 success=1
 printf 'Поколение NixOS активировано. Уже открытые приложения нужно запустить заново.\n'
 [[ -z "$backup_dir" ]] || printf 'Предыдущие файлы: %s\n' "$backup_dir"
