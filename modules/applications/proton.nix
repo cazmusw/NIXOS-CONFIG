@@ -1,12 +1,22 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   wine = pkgs.wineWow64Packages.stable;
+  wineDesktopLauncher = pkgs.writeShellScriptBin "wine" ''
+    if [ -n "''${GIO_LAUNCHED_DESKTOP_FILE:-}" ]; then
+      # Some Windows applications require valid stdout and stderr handles.
+      state="''${XDG_STATE_HOME:-$HOME/.local/state}/mosaic-shell"
+      (umask 077; ${pkgs.coreutils}/bin/mkdir -p "$state" && : >> "$state/wine-launch.log") || exit
+      exec </dev/null >> "$state/wine-launch.log" 2>&1
+      export WINEDEBUG="''${WINEDEBUG:--all}"
+    fi
+    exec ${wine}/bin/wine "$@"
+  '';
   wineSources = pkgs.callPackage (pkgs.path + "/pkgs/applications/emulators/wine/sources.nix") { };
   mono = wineSources.stable.mono;
   claudeInstaller = pkgs.writeShellScript "mosaic-claude-setup" ''
     set -eu
     monoReady="$WINEPREFIX/.mosaic-${mono.name}-installed"
-    export WINEDLLOVERRIDES='winemenubuilder.exe=d;mshtml='
+    export WINEDLLOVERRIDES='mshtml='
     if [ ! -f "$monoReady" ]; then
       WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree,mshtml=' ${wine}/bin/wineboot --init
       installer=$(${wine}/bin/winepath -w '${mono}')
@@ -19,6 +29,8 @@ let
 in
 {
   environment.systemPackages = [
+    wine
+    (lib.hiPrio wineDesktopLauncher)
     (pkgs.writeShellScriptBin "mosaic-umu-run" ''
       exec ${pkgs.python3}/bin/python3 ${./proton-launch.py} \
         --wine ${wine}/bin/wine --claude-installer ${claudeInstaller} \

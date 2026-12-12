@@ -49,7 +49,7 @@ def start_application(args, exe, prefix, unit, wine_runner):
     if exe.name.casefold() == "loliland.exe":
         if wine_runner is not None:
             # LoliLand ships Java and Chromium and does not need Mono or Gecko.
-            env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
+            env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
         # Use JBR's TCP loopback fallback for the bundled launcher.
         option = r"-Djdk.net.unixdomain.tmpdir=C:\mosaic-no-unix-sockets"
         env["JAVA_TOOL_OPTIONS"] = " ".join(

@@ -143,7 +143,7 @@ class ProfileLockTest(unittest.TestCase):
             "assert Path(sys.argv[1]).name == 'LoliLand.exe'\n"
             "assert Path(os.environ['WINEPREFIX']).parent.name == 'windows-wine'\n"
             "assert 'jdk.net.unixdomain.tmpdir' in os.environ['JAVA_TOOL_OPTIONS']\n"
-            "assert 'winemenubuilder.exe=d' in os.environ['WINEDLLOVERRIDES']\n"
+            "assert os.environ['WINEDLLOVERRIDES'] == 'mscoree,mshtml='\n"
             "print('Wine started')\n"
         )
         wine.chmod(0o700)
