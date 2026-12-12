@@ -4,6 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs-chatgpt.url = "github:NixOS/nixpkgs/nixos-26.11";
     vibeshell.url = "github:cazmusw/VibeShell";
     discord-phoenix.url = "git+https://tangled.org/neoney.tngl.sh/discord-phoenix-nix";
     claude-desktop = {

@@ -60,7 +60,7 @@
   noto-fonts-color-emoji = { source = "stable"; };
   corefonts = { source = "stable"; };
   steam = { source = "stable"; };
-  chatgpt = { source = "unstable"; };
+  chatgpt = { source = "nixpkgs-chatgpt"; };
   # XPipe passes its library path to local editors. Keep it on the host ABI.
   xpipe = {
     source = "stable";

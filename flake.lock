@@ -96,6 +96,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-chatgpt": {
+      "locked": {
+        "lastModified": 1797017673,
+        "narHash": "sha256-iymC29jMV29VhmTBraYRszDg0RDEN/sXHIOt4IYfLHE=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "66c57d8321982360dbdfea29dc7815778ae28b97",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-lib": {
       "locked": {
         "lastModified": 1795928076,
@@ -164,6 +180,7 @@
         "claude-desktop": "claude-desktop",
         "discord-phoenix": "discord-phoenix",
         "nixpkgs": "nixpkgs_2",
+        "nixpkgs-chatgpt": "nixpkgs-chatgpt",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "vibeshell": "vibeshell"
       }

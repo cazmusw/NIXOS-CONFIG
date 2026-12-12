@@ -16,7 +16,11 @@ let
         sources.${source} or (throw "Unknown package source: ${selection.source} (${name})");
       path = lib.splitString "." (selection.attribute or name);
       package = lib.attrByPath path (throw "Package ${name} is absent from ${source}") packages;
-    in package;
+    in
+      # Use the updated recipe with the existing desktop dependencies.
+      if name == "chatgpt" && source == "nixpkgs-chatgpt" then
+        sources.nixpkgs-unstable.callPackage "${inputs.${source}}/pkgs/by-name/ch/chatgpt/package.nix" { }
+      else package;
   checkVersion = name: package:
     let expected = versions.packages.${name}.expectedVersion or null;
     in if expected != null && (package.version or null) != expected
