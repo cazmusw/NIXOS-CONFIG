@@ -1,4 +1,9 @@
 {
+  claude-desktop = {
+    version = "19.9903.1";
+    url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_19.9903.1_amd64.deb";
+    hash = "sha256-i2Fb7nNWBjZIq8yvjoITv9C+oJX1f7JUFdCrIHozOuM=";
+  };
   gdlauncher-carbon = {
     version = "2.0.40";
     url = "https://cdn-raw.gdl.gg/launcher/GDLauncher__2.0.40__linux__x64.AppImage";

@@ -11,5 +11,5 @@
   development = [ "rust-rover" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];
-  assistants = [ "chatgpt" "lmstudio" ];
+  assistants = [ "chatgpt" "claude-desktop" "lmstudio" ];
 }

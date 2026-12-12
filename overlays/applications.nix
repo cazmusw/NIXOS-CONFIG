@@ -26,6 +26,9 @@ let
   protonGe = versions.packages.proton-ge-bin or {};
   desktopApps = import ../versions/desktop-apps.nix;
   desktopPackages = {
+    claude-desktop = prev.callPackage ../tools/claude-desktop/package.nix {
+      inherit (desktopApps.claude-desktop) version url hash;
+    };
     gdlauncher-carbon = prev.gdlauncher-carbon.overrideAttrs (_: {
       inherit (desktopApps.gdlauncher-carbon) version;
       src = prev.appimageTools.extract {

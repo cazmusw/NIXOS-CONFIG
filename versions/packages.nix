@@ -2,6 +2,10 @@
 # attribute: optional package attribute path (e.g. "firefox-esr").
 # expectedVersion: optional assertion; checks a version, does not change it.
 {
+  claude-desktop = {
+    source = "stable";
+    expectedVersion = (import ./desktop-apps.nix).claude-desktop.version;
+  };
   gdlauncher-carbon = {
     source = "stable";
     expectedVersion = "2.0.40";

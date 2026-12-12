@@ -34,6 +34,11 @@ let
     in selected.labwc.version == "test-custom-version";
     labwcVersion = flake.nixosConfigurations.nixos.pkgs.labwc.version == base.labwc.version;
     xpipeVersion = flake.nixosConfigurations.nixos.pkgs.xpipe.version == base.packages.xpipe.expectedVersion;
+    claudeDesktop = let
+      pkg = flake.packages.${system}.claude-desktop;
+      configured = flake.nixosConfigurations.nixos.config.environment.systemPackages;
+    in pkg.version == base.packages.claude-desktop.expectedVersion
+      && builtins.elem pkg.drvPath (map (app: app.drvPath) configured);
     groupCoverage = let groups = import ../settings/package-groups.nix;
       in builtins.all (name: builtins.hasAttr name base.packages) (builtins.concatLists (builtins.attrValues groups));
   };
