@@ -1,4 +1,11 @@
 {
+  chatgpt = {
+    version = "26.1209.32027";
+    src = {
+      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1209.32027_amd64.deb";
+      hash = "sha256-g11ucJ+moXHLZvdMSyBMCAUFOdydc5Y/MM2eHLT3U2E=";
+    };
+  };
   gdlauncher-carbon = {
     version = "2.0.40";
     url = "https://cdn-raw.gdl.gg/launcher/GDLauncher__2.0.40__linux__x64.AppImage";

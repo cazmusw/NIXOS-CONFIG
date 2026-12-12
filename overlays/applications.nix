@@ -19,7 +19,17 @@ let
     in
       # Use the updated recipe with the existing desktop dependencies.
       if name == "chatgpt" && source == "nixpkgs-chatgpt" then
-        sources.nixpkgs-unstable.callPackage "${inputs.${source}}/pkgs/by-name/ch/chatgpt/package.nix" { }
+        (sources.nixpkgs-unstable.callPackage
+          "${inputs.${source}}/pkgs/by-name/ch/chatgpt/package.nix" {
+            # Keep the Codex backend that ships with this Desktop release.
+            codex = null;
+          }).overrideAttrs (old: lib.optionalAttrs (
+            system == "x86_64-linux" && lib.versionOlder package.version desktopApps.chatgpt.version
+          ) {
+            passthru = old.passthru // {
+              source = old.passthru.source // desktopApps.chatgpt;
+            };
+          })
       else package;
   checkVersion = name: package:
     let expected = versions.packages.${name}.expectedVersion or null;
