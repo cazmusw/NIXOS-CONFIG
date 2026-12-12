@@ -17,10 +17,7 @@
       versions = import ./versions;
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
-      packages.${system} = {
-        mosaic-updater = updater (import nixpkgs { inherit system; });
-        claude-desktop = inputs.self.nixosConfigurations.nixos.pkgs.claude-desktop;
-      };
+      packages.${system}.mosaic-updater = updater (import nixpkgs { inherit system; });
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.vibeshell = inputs.vibeshell.packages.${system}.default;
