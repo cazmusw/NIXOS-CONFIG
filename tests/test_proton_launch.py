@@ -131,7 +131,7 @@ class ProfileLockTest(unittest.TestCase):
         first.communicate(input="", timeout=5)
 
 
-    def test_only_loliland_uses_wine_with_a_separate_prefix(self):
+    def test_loliland_uses_wine_with_a_separate_prefix(self):
         root = self.exe.parent
         loliland = root / "LoliLand.exe"
         loliland.touch()
@@ -149,6 +149,11 @@ class ProfileLockTest(unittest.TestCase):
         wine.chmod(0o700)
         command = self.command(loliland, "--wine", str(wine))
         previous = self.start(loliland)
+        key = hashlib.sha256(os.fsencode(loliland)).hexdigest()
+        operation = Path(self.env["XDG_DATA_HOME"], "mosaic-shell", "windows-proton",
+                         ".locks", f"{key}.launch")
+        with operation.open("rb") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
         duplicate = subprocess.run(command, env=self.env, input="",
                                    capture_output=True, text=True, timeout=5)
         self.assertEqual(duplicate.returncode, 75, duplicate)
@@ -160,6 +165,25 @@ class ProfileLockTest(unittest.TestCase):
         proton = self.start(self.exe, "--wine", str(wine))
         proton.communicate(input="", timeout=5)
         self.assertEqual(proton.returncode, 0)
+
+    def test_claude_installer_uses_the_dedicated_runner(self):
+        root = self.exe.parent
+        setup = root / "Claude Setup.exe"
+        setup.touch()
+        runner = root / "claude-setup"
+        runner.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "assert Path(sys.argv[1]).name == 'Claude Setup.exe'\n"
+            "assert Path(os.environ['WINEPREFIX']).parent.name == 'windows-wine'\n"
+            "print('Claude setup started')\n"
+        )
+        runner.chmod(0o700)
+        result = subprocess.run(self.command(setup, "--claude-installer", str(runner)),
+                                env=self.env, input="", capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "Claude setup started")
 
 
 if __name__ == "__main__":

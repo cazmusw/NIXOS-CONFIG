@@ -39,17 +39,17 @@ def scope_active(systemctl, unit):
                           timeout=5).returncode == 0
 
 
-def start_application(args, exe, prefix, unit, use_wine):
+def start_application(args, exe, prefix, unit, wine_runner):
     env = dict(os.environ, WINEPREFIX=str(prefix))
-    runner = args.wine if use_wine else args.umu
-    if use_wine:
-        # LoliLand ships Java and Chromium and does not need Mono or Gecko.
-        env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
-    else:
+    runner = wine_runner or args.umu
+    if wine_runner is None:
         env.update(PROTONPATH=str(args.proton), GAMEID="umu-default", STORE="none")
         if env.get("WAYLAND_DISPLAY") and not env.get("DISPLAY"):
             env.setdefault("PROTON_ENABLE_WAYLAND", "1")
     if exe.name.casefold() == "loliland.exe":
+        if wine_runner is not None:
+            # LoliLand ships Java and Chromium and does not need Mono or Gecko.
+            env.setdefault("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree,mshtml=")
         # Use JBR's TCP loopback fallback for the bundled launcher.
         option = r"-Djdk.net.unixdomain.tmpdir=C:\mosaic-no-unix-sockets"
         env["JAVA_TOOL_OPTIONS"] = " ".join(
@@ -66,6 +66,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--restart", action="store_true")
     parser.add_argument("--wine", type=Path)
+    parser.add_argument("--claude-installer", type=Path)
     parser.add_argument("setpriv", type=Path)
     parser.add_argument("umu", type=Path)
     parser.add_argument("proton", type=Path)
@@ -81,9 +82,13 @@ def main():
         raise ValueError("Choose a readable local .exe file")
 
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    use_wine = args.wine is not None and exe.name.casefold() == "loliland.exe"
+    wine_runner = {
+        "loliland.exe": args.wine,
+        "claude setup.exe": args.claude_installer,
+        "claudesetup.exe": args.claude_installer,
+    }.get(exe.name.casefold())
     proton_root = private_dir(data / "mosaic-shell/windows-proton")
-    root = private_dir(proton_root.with_name("windows-wine")) if use_wine else proton_root
+    root = private_dir(proton_root.with_name("windows-wine")) if wine_runner else proton_root
     key = hashlib.sha256(os.fsencode(exe)).hexdigest()
     prefix = private_dir(root / key)
     # Keep one lock and one scope per executable across both launchers.
@@ -111,7 +116,7 @@ def main():
                         "The previous Windows launch is still stopping or started with an older Mosaic launcher."
                     )
 
-            process = start_application(args, exe, prefix, unit, use_wine)
+            process = start_application(args, exe, prefix, unit, wine_runner)
             deadline = time.monotonic() + 2
             while process.poll() is None and time.monotonic() < deadline:
                 if scope_active(args.systemctl, unit):
