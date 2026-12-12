@@ -2,8 +2,8 @@
 {
   name = "idea";
   title = "IntelliJ IDEA Ultimate";
-  version = "2026.3.0.1";
-  sha256 = "def869cc0109273f5a144ac669c739029e9bd5178d137213b8d15298c0055858";
+  version = "2026.3.1";
+  sha256 = "4c7d26bd9241e188f6a419c22d22ce08510fd0a769489573626987bed15ea4f5";
   category = "Development";
-  buildNumber = "263.7307.353";
+  buildNumber = "263.8311.190";
 }

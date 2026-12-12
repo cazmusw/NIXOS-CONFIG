@@ -6,6 +6,10 @@
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     vibeshell.url = "github:cazmusw/VibeShell";
     discord-phoenix.url = "git+https://tangled.org/neoney.tngl.sh/discord-phoenix-nix";
+    claude-desktop = {
+      url = "github:aaddrick/claude-desktop-debian";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
@@ -14,6 +18,12 @@
       system = "x86_64-linux";
       updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
       discordPhoenix = inputs.discord-phoenix.packages.${system}.discord-phoenix;
+      claudeDesktop = inputs.claude-desktop.packages.${system}.claude-desktop.overrideAttrs (old: {
+        postInstall = (old.postInstall or "") + ''
+          sed -i '0,/^Name=.*/s//Name=Claude Desktop (Linux)/' \
+            "$out/share/applications/com.anthropic.Claude.desktop"
+        '';
+      });
       versions = import ./versions;
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
@@ -25,7 +35,7 @@
           ./hosts/nixos
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [ (updater pkgs) discordPhoenix ];
+            environment.systemPackages = [ (updater pkgs) discordPhoenix claudeDesktop ];
             xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
             environment.etc."mosaic-updater/catalog.json".text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
@@ -56,6 +66,11 @@
             title = "Discord Phoenix";
             version = discordPhoenix.version;
             source = "discord-phoenix";
+          };
+          ${claudeDesktop.pname} = {
+            title = "Claude Desktop (Linux)";
+            version = claudeDesktop.version;
+            source = "claude-desktop";
           };
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
           "proton-ge-bin" = {

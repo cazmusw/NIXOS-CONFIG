@@ -5,9 +5,9 @@
     hash = "sha256-3XwB8zPOX83zxpPiRtLoKb+CBJF6ax7y3WfQyEXbAzY=";
   };
   lmstudio = {
-    version = "0.4.30-2";
-    url = "https://installers.lmstudio.ai/linux/x64/0.4.30-2/LM-Studio-0.4.30-2-x64.AppImage";
-    hash = "sha256-MI10eQ07RB6KMCnpbGmT9EMJ2jzDVLPw5G7pwQovSUQ=";
+    version = "0.4.31-1";
+    url = "https://installers.lmstudio.ai/linux/x64/0.4.31-1/LM-Studio-0.4.31-1-x64.AppImage";
+    hash = "sha256-Dov7eO1sDRkP/rhXQR0Jr4Bm8ofZHP8EN8hrdBqUbvs=";
   };
   rust-rover = {
     version = "2026.3.2";

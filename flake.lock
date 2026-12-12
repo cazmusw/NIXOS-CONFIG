@@ -1,22 +1,61 @@
 {
   "nodes": {
+    "claude-desktop": {
+      "inputs": {
+        "flake-parts": "flake-parts",
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797037976,
+        "narHash": "sha256-fxdZqgfRK7wsDM3DMDz3cKIuCxiOHo98mkjG2o2M/9A=",
+        "owner": "aaddrick",
+        "repo": "claude-desktop-debian",
+        "rev": "219aa62ad04635a6bfb8d93c1dc760ecf0a6baae",
+        "type": "github"
+      },
+      "original": {
+        "owner": "aaddrick",
+        "repo": "claude-desktop-debian",
+        "type": "github"
+      }
+    },
     "discord-phoenix": {
       "inputs": {
         "nixpkgs": "nixpkgs",
         "sunbird": "sunbird"
       },
       "locked": {
-        "lastModified": 1796588219,
-        "narHash": "sha256-+q3HXMTNPB1NbmMNcVaH8iJyCP39r4ZPeYdoxXS46u0=",
+        "lastModified": 1796892652,
+        "narHash": "sha256-UmGePpvbvh/KKQcBWlw3Lb636yZgy2aSk7CBwkEujFA=",
         "ref": "refs/heads/main",
-        "rev": "8775f7a05f289b32c247ccddd535a79a16cd6341",
-        "revCount": 6,
+        "rev": "98dfcc04b4215d3d288058eb510c5ffdf03f353b",
+        "revCount": 8,
         "type": "git",
         "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
       },
       "original": {
         "type": "git",
         "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
+      }
+    },
+    "flake-parts": {
+      "inputs": {
+        "nixpkgs-lib": "nixpkgs-lib"
+      },
+      "locked": {
+        "lastModified": 1796169493,
+        "narHash": "sha256-Ljl9I/IJyDOIfWQtXod8f81JnDgc4HoveQrobekrtX4=",
+        "owner": "hercules-ci",
+        "repo": "flake-parts",
+        "rev": "63bf28d1422cb81de4e64a29cb4c7b92ca5d97fc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "hercules-ci",
+        "repo": "flake-parts",
+        "type": "github"
       }
     },
     "home-manager": {
@@ -57,13 +96,28 @@
         "type": "github"
       }
     },
+    "nixpkgs-lib": {
+      "locked": {
+        "lastModified": 1795928076,
+        "narHash": "sha256-2/n+aJ69nHqhMh3//zNOzohEu5bI29vtIhtXQ6Cns3M=",
+        "owner": "nix-community",
+        "repo": "nixpkgs.lib",
+        "rev": "052e13f3a0d2defdd6ac5024c21fc127d1da09ee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "nixpkgs.lib",
+        "type": "github"
+      }
+    },
     "nixpkgs-unstable": {
       "locked": {
-        "lastModified": 1796087880,
-        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+        "lastModified": 1796840808,
+        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
         "type": "github"
       },
       "original": {
@@ -75,11 +129,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1794552581,
-        "narHash": "sha256-qXFIqA6FCcx7XeDzw0ZNlkDT9UiCzrNDwK8RuU8RcHM=",
+        "lastModified": 1796799557,
+        "narHash": "sha256-rrW2cA6jM5VYd2NOOsqf+MhcY+SbEPWKqzGN5HQ7pIY=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0",
+        "rev": "1a679097240bd2402722c2ee3340320ee9b770c5",
         "type": "github"
       },
       "original": {
@@ -107,6 +161,7 @@
     },
     "root": {
       "inputs": {
+        "claude-desktop": "claude-desktop",
         "discord-phoenix": "discord-phoenix",
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-unstable": "nixpkgs-unstable",
@@ -116,11 +171,11 @@
     "sunbird": {
       "flake": false,
       "locked": {
-        "lastModified": 1796582936,
-        "narHash": "sha256-zwpkXw42laFMRtkbSqVJaVbYZv9Mhfosa78tqB2RIok=",
+        "lastModified": 1796868812,
+        "narHash": "sha256-4G+lNdZbcyBSVTqZYVZR59xyRsfOA+SivIZrRrJnpDc=",
         "owner": "sunbird-tools",
         "repo": "sunbird",
-        "rev": "8dd2be1b3b9e7e00ed3c3cae5d962a0670f0edb2",
+        "rev": "d4ea59d6f6f4faaaaa09c49eb0a82a68ba77b913",
         "type": "github"
       },
       "original": {
