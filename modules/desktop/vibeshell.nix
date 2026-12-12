@@ -60,8 +60,6 @@ in
 
   systemd.user.services.mosaic-shell = sessionService // {
     description = "Mosaic Shell panel and Dock";
-    # Keep panel and Dock resizing off GTK's Vulkan presentation path.
-    environment.GSK_RENDERER = "cairo";
     # GIO resolves desktop entries' Exec and TryExec against the UWSM session PATH.
     enableDefaultPath = false;
     wants = [ "mosaic-services.service" ];
