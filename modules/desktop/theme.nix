@@ -18,7 +18,9 @@
     noto-fonts
     noto-fonts-color-emoji
     corefonts
-
-
+    (runCommand "calibri" {} ''
+      mkdir -p "$out/share/fonts/truetype"
+      cp ${vista-fonts}/share/fonts/truetype/calibri*.ttf "$out/share/fonts/truetype/"
+    '')
   ];
 }
