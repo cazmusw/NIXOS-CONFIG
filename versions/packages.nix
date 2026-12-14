@@ -18,6 +18,14 @@
   opencode = { source = "unstable"; };
   opencode-desktop = { source = "unstable"; };
   antigravity-ide = { source = "unstable"; };
+  python3 = { source = "stable"; };
+  flutter = { source = "stable"; };
+  jdk = { source = "stable"; };
+  rustup = { source = "stable"; };
+  clang = { source = "stable"; };
+  cmake = { source = "stable"; };
+  ninja = { source = "stable"; };
+  pkg-config = { source = "stable"; };
   git = { source = "stable"; };
   nano = { source = "stable"; };
   curl = { source = "stable"; };
