@@ -15,6 +15,9 @@
     attribute = "jetbrains.rust-rover";
     expectedVersion = "2026.3.2";
   };
+  opencode = { source = "unstable"; };
+  opencode-desktop = { source = "unstable"; };
+  antigravity-ide = { source = "unstable"; };
   git = { source = "stable"; };
   nano = { source = "stable"; };
   curl = { source = "stable"; };

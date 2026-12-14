@@ -8,7 +8,7 @@
   audio = [ "easyeffects" ];
   remote = [ "xpipe" ];
   games = [ "prismlauncher" "gdlauncher-carbon" ];
-  development = [ "rust-rover" ];
+  development = [ "rust-rover" "opencode" "opencode-desktop" "antigravity-ide" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];
   assistants = [ "chatgpt" "lmstudio" ];
