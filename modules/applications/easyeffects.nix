@@ -1,5 +1,6 @@
-{ lib, pkgs, ... }:
+{ lib, pkgs, mosaicSelected, ... }:
 let
+  effects = mosaicSelected.easyeffects or pkgs.easyeffects;
   localSettings = ../../settings/easyeffects-local.nix;
   settings = lib.recursiveUpdate (import ../../settings/easyeffects.nix)
     (if builtins.pathExists localSettings then import localSettings else {});
@@ -39,8 +40,8 @@ in {
     after = [ "graphical-session.target" "pipewire.service" "wireplumber.service" ];
     serviceConfig = {
       ExecStartPre = "${applySettings}";
-      ExecStart = "${pkgs.easyeffects}/bin/easyeffects --service-mode --hide-window";
-      ExecStop = "${pkgs.easyeffects}/bin/easyeffects --quit";
+      ExecStart = "${effects}/bin/easyeffects --service-mode --hide-window";
+      ExecStop = "${effects}/bin/easyeffects --quit";
       KillMode = "mixed";
       TimeoutStopSec = 10;
       Restart = "on-failure";

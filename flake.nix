@@ -26,14 +26,17 @@
         '';
       });
       versions = import ./versions;
+      packagesBySource = import ./tools/mosaic-updater/packages.nix { inherit inputs system; };
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
       packages.${system} = let pkgs = import nixpkgs { inherit system; }; in {
         mosaic-updater = updater pkgs;
         bb-ide = pkgs.callPackage ./modules/applications/bb.nix {};
       };
+      mosaicPackageSearch = packagesBySource.search;
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
+        specialArgs.mosaicSelected = packagesBySource.selected;
         specialArgs.vibeshell = inputs.vibeshell.packages.${system}.default;
         modules = [
           ./hosts/nixos
@@ -65,7 +68,12 @@
             inherit (entry) name;
             value = { inherit (entry) title version; source = "upstream"; };
           }) (versions.craft ++ [ versions.idea ]));
-        in packageRows // configuredRows // pins // {
+          selections = builtins.mapAttrs (name: pkg: {
+            title = name;
+            version = pkg.version;
+            source = channels.${packagesBySource.choices.${name}};
+          }) packagesBySource.selected;
+        in packageRows // configuredRows // pins // selections // {
           discord-phoenix = {
             title = "Discord Phoenix";
             version = discordPhoenix.version;

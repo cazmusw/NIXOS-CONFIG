@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, mosaicSelected, ... }:
 let
   groups = import ../../settings/package-groups.nix;
 in {
@@ -8,6 +8,8 @@ in {
   };
   environment.sessionVariables.JAVA_HOME = "${pkgs.jdk}/lib/openjdk";
 
-  environment.systemPackages = map (name: pkgs.${name})
-    (builtins.concatLists (builtins.attrValues groups));
+  # Replace only the explicitly selected application, not its system-wide dependencies.
+  environment.systemPackages = builtins.attrValues mosaicSelected
+    ++ map (name: pkgs.${name}) (builtins.filter (name: !(mosaicSelected ? ${name}))
+      (builtins.concatLists (builtins.attrValues groups)));
 }

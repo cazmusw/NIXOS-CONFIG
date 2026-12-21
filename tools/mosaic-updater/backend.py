@@ -340,3 +340,137 @@ def write_update(root, item, release):
                 finally:
                     temp.unlink(missing_ok=True)
             return resolved
+
+
+SOURCES = "settings/package-sources.json"
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*")
+PAGE = 24
+
+
+@dataclass(frozen=True)
+class Package:
+    name: str
+    stable: str
+    unstable: str
+    configured: str
+    preferred: str
+    choice: str
+    blocked: str
+
+    @property
+    def version(self):
+        return self.unstable if self.preferred == "unstable" else self.stable
+
+    @property
+    def snippet(self):
+        return json.dumps({self.name: self.preferred})
+
+
+def package_sources(root):
+    path = root / SOURCES
+    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError(f"Нужен обычный файл {SOURCES}. Открой актуальную копию NIXOS-CONFIG.")
+    values = json.loads(path.read_bytes())
+    if not isinstance(values, dict) or any(
+        not PACKAGE_NAME.fullmatch(key) or value not in ("stable", "unstable")
+        for key, value in values.items()
+    ):
+        raise ValueError(f"Неверный формат {SOURCES}")
+    return values
+
+
+def search_eval(root, args):
+    return json.loads(command("nice", "-n", "15", *NIX, "eval", "--json",
+                              "--no-update-lock-file", "path:.#mosaicPackageSearch",
+                              "--apply", "search: search { " + args + " }", cwd=root))
+
+
+def package_matches(root, query):
+    package_sources(root)
+    query = query.strip().removeprefix("pkgs.")
+    if not PACKAGE_NAME.fullmatch(query):
+        raise ValueError("Введите имя пакета, например ripgrep или python3Packages.requests.")
+    prefix, _, term = query.rpartition(".")
+    # Only validated attribute names enter the expression. No regex evaluation or shell.
+    names = search_eval(root, f'prefix = "{prefix}";')
+    term = term.casefold()
+    names = {name for name in names if term in name.casefold()
+             and "." not in name and PACKAGE_NAME.fullmatch(name)}
+    ordered = sorted(names, key=lambda n: (n.casefold() != term, not n.casefold().startswith(term),
+                                           len(n), n.casefold(), n))
+    return [f"{prefix}.{name}" if prefix else name for name in ordered]
+
+
+def package_page(root, names, configured):
+    choices = package_sources(root)
+    if not names:
+        return []
+    if any(not PACKAGE_NAME.fullmatch(name) for name in names):
+        raise ValueError("Недопустимое имя пакета.")
+    data = search_eval(root, "packages = [ " + " ".join(map(json.dumps, names)) + " ];")
+    results = []
+    for name in names:
+        info = data[name]
+        choice = choices.get(name, "")
+        if not info["stable"] and not info["unstable"] and not choice:
+            continue
+        current = configured.get(name, {}).get("version", "")
+        selected = info["preferred"]
+        blocked = ""
+        if info["protected"] or (name in configured and not choice and not info["grouped"]):
+            blocked = "Пакет управляется отдельным модулем или закреплённой сборкой."
+        elif current and version_key(info[selected]) <= version_key(current):
+            blocked = "В выбранных каналах нет более новой версии."
+        results.append(Package(name, info["stable"], info["unstable"], current,
+                               selected, choice, blocked))
+    return results
+
+
+def write_package(root, package, remove=False):
+    """Validate a single source selection against a disposable copy before replacing it."""
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mosaic-updater"
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key = hashlib.sha256(os.fsencode(root)).hexdigest()
+    with (cache / f"{key}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        package_sources(root)
+        paths = (*PIN_FILES, SOURCES, "settings/package-groups.nix", "versions/packages.nix")
+        original = {name: (root / name).read_bytes() for name in paths}
+        with tempfile.TemporaryDirectory(prefix="mosaic-packages-") as directory:
+            staged = Path(directory) / "config"
+            stage(root, staged)
+            choices = package_sources(staged)
+            current = package_page(staged, [package.name], catalog(staged))
+            if current != [package]:
+                raise RuntimeError("Выбор или версия устарели. Повторите поиск.")
+            if remove:
+                if not package.choice:
+                    raise ValueError("Для этого пакета нет отдельного выбора.")
+                del choices[package.name]
+            else:
+                if package.blocked:
+                    raise ValueError(package.blocked)
+                choices[package.name] = package.preferred
+            content = json.dumps(choices, indent=2, sort_keys=True) + "\n"
+            (staged / SOURCES).write_text(content)
+            resolved = catalog(staged)
+            if not remove and resolved.get(package.name, {}).get("version") != package.version:
+                raise RuntimeError("Конфигурация не выбрала предложенную версию.")
+            command("nice", "-n", "15", *NIX, "eval", "--no-update-lock-file", "--raw",
+                    "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
+                    timeout=300, cwd=staged)
+            package_sources(root)
+            if any((root / name).read_bytes() != data for name, data in original.items()):
+                raise RuntimeError("Конфигурация изменилась во время проверки. Повторите поиск.")
+            destination = root / SOURCES
+            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as pending:
+                temp = Path(pending.name)
+                try:
+                    pending.write(content.encode())
+                    pending.flush()
+                    os.fsync(pending.fileno())
+                    temp.chmod(destination.stat().st_mode & 0o777)
+                    temp.replace(destination)
+                finally:
+                    temp.unlink(missing_ok=True)
+            return resolved

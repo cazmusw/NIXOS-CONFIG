@@ -51,6 +51,11 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Обновления Mosaic",
                          default_width=950, default_height=680)
         self.rows = {}
+        self.configured = {}
+        self.results = None
+        self.names = []
+        self.offset = 0
+        self.query = ""
         self.releases = {}
         self.directory = None
         self.busy = False
@@ -80,9 +85,16 @@ class Window(Gtk.ApplicationWindow):
         page.append(toolbar)
 
         filters = Gtk.Box(spacing=12)
-        self.search = Gtk.SearchEntry(placeholder_text="Найти приложение", hexpand=True)
+        self.search = Gtk.SearchEntry(placeholder_text="Имя приложения или пакета · Enter для поиска в Nixpkgs", hexpand=True)
         self.search.connect("search-changed", self.refilter)
+        self.search.connect("activate", self.find_packages)
         filters.append(self.search)
+        self.find = Gtk.Button(label="Найти в Nixpkgs")
+        self.find.connect("clicked", self.find_packages)
+        filters.append(self.find)
+        self.back = Gtk.Button(label="К приложениям")
+        self.back.connect("clicked", self.back_to_apps)
+        filters.append(self.back)
         self.available = Gtk.CheckButton(label="Только с обновлениями")
         self.available.connect("toggled", self.refilter)
         filters.append(self.available)
@@ -90,15 +102,16 @@ class Window(Gtk.ApplicationWindow):
 
         table = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, vexpand=True)
         table.add_css_class("card")
-        header = self.line(self.columns)
+        self.header = header = self.line(self.columns)
         header.add_css_class("heading")
         table.append(header)
         table.append(Gtk.Separator())
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.list.set_filter_func(self.visible)
         self.list.connect("row-selected", self.row_selected)
-        self.list.set_placeholder(Gtk.Label(label="Нет приложений", margin_top=20))
-        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.empty = Gtk.Label(label="Нет приложений", margin_top=20)
+        self.list.set_placeholder(self.empty)
+        self.scroller = scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroller.set_child(self.list)
         table.append(scroller)
         page.append(table)
@@ -111,6 +124,16 @@ class Window(Gtk.ApplicationWindow):
         footer.append(self.spinner)
         self.status = Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
         footer.append(self.status)
+        self.more = Gtk.Button(label="Ещё")
+        self.more.connect("clicked", self.fetch_more)
+        footer.append(self.more)
+        self.reset = Gtk.Button(label="Снять выбор")
+        self.reset.connect("clicked", lambda *_: self.confirm_source(True))
+        footer.append(self.reset)
+        self.choose = Gtk.Button(label="Добавить в конфиг")
+        self.choose.connect("clicked", lambda *_: self.confirm_source(False))
+        self.choose.add_css_class("suggested-action")
+        footer.append(self.choose)
         self.apply = Gtk.Button(label="Записать обновление")
         self.apply.connect("clicked", self.confirm_update)
         footer.append(self.apply)
@@ -131,6 +154,8 @@ class Window(Gtk.ApplicationWindow):
         return box
 
     def visible(self, row):
+        if hasattr(row, "package"):
+            return True
         text = self.search.get_text().strip().casefold()
         item = row.item
         return (not self.available.get_active() or item.update) and (
@@ -138,10 +163,17 @@ class Window(Gtk.ApplicationWindow):
 
     def refilter(self, *_):
         self.list.invalidate_filter()
+        selected = self.list.get_selected_row()
+        if selected and not self.visible(selected):
+            self.list.unselect_all()
+        self.row_selected(self.list, self.list.get_selected_row())
 
     def show_rows(self):
         old = self.list.get_selected_row()
-        selected = old.key if old else None
+        selected = getattr(old, "key", None)
+        self.results = None
+        self.set_columns(self.columns)
+        self.empty.set_text("Нет приложений · Enter для поиска в Nixpkgs")
         while child := self.list.get_first_child():
             self.list.remove(child)
         for key, item in sorted(self.rows.items(), key=lambda pair: (not pair[1].update, pair[1].title.casefold())):
@@ -164,14 +196,43 @@ class Window(Gtk.ApplicationWindow):
 
     def row_selected(self, _, row):
         can_write = self.directory is not None and os.access(self.directory, os.W_OK)
-        self.apply.set_sensitive(bool(can_write and not self.busy and row and row.item.update))
+        catalog = self.results is not None
+        self.find.set_sensitive(not self.busy and self.directory is not None)
+        self.search.set_sensitive(not self.busy or not catalog)
+        self.available.set_visible(not catalog)
+        self.apply.set_visible(not catalog)
+        self.back.set_visible(catalog)
+        self.back.set_sensitive(not self.busy)
+        self.choose.set_visible(catalog)
+        self.more.set_visible(catalog and self.offset < len(self.names))
+        self.reset.set_visible(False)
+        self.more.set_sensitive(not self.busy and self.query == self.search.get_text().strip())
+        self.apply.set_sensitive(bool(can_write and not self.busy and not catalog
+                                      and row and hasattr(row, "item") and row.item.update))
         self.install.set_sensitive(bool(not self.busy and self.directory is not None
                                         and (self.directory / "install.sh").is_file()))
-        self.check.set_sensitive(not self.busy and self.directory is not None)
+        self.check.set_sensitive(not catalog and not self.busy and self.directory is not None)
         self.path.set_sensitive(not self.busy)
         self.browse.set_sensitive(not self.busy)
         self.open.set_sensitive(not self.busy)
         self.details.set_tooltip_text(None)
+        if catalog:
+            pkg = getattr(row, "package", None)
+            valid = self.query == self.search.get_text().strip()
+            self.choose.set_sensitive(bool(valid and can_write and not self.busy and pkg and not pkg.blocked))
+            self.reset.set_visible(bool(pkg and pkg.choice))
+            self.reset.set_sensitive(valid and can_write and not self.busy)
+            if not valid:
+                self.details.set_text("Запрос изменён. Нажмите Enter для нового поиска.")
+            elif not pkg:
+                self.details.set_text("")
+            else:
+                self.choose.set_label("Сменить источник" if pkg.configured else "Добавить в конфиг")
+                detail = pkg.blocked or f"{backend.SOURCES}   {pkg.snippet}   →   {pkg.version}"
+                if pkg.choice:
+                    detail += f"  ·  Выбрано в конфиге: {pkg.choice}"
+                self.details.set_text(detail)
+            return
         if not row:
             self.details.set_text("")
             return
@@ -258,16 +319,99 @@ class Window(Gtk.ApplicationWindow):
             return
 
         def run():
-            return backend.items(backend.catalog(directory), desktop_inventory())
+            configured = backend.catalog(directory)
+            return configured, backend.items(configured, desktop_inventory())
 
-        def done(rows):
-            self.directory, self.rows = directory, rows
+        def done(result):
+            self.configured, self.rows = result
+            self.directory = directory
             self.path.set_text(str(directory))
             self.releases = {}
             self.show_rows()
-            self.check_updates()
+            self.status.set_text("Для поиска по Stable и Unstable введите имя пакета и нажмите Enter")
 
         self.work("Читаю активное поколение…", run, done)
+
+    def set_columns(self, titles):
+        label = self.header.get_first_child()
+        for title in titles:
+            label.set_text(title)
+            label.set_tooltip_text(title)
+            label = label.get_next_sibling()
+
+    def back_to_apps(self, *_):
+        self.search.set_text("")
+        self.show_rows()
+        self.status.set_text(f"Приложений и пакетов: {len(self.rows)}")
+
+    def find_packages(self, *_):
+        if self.busy or self.directory is None:
+            return
+        query = self.search.get_text().strip()
+        if not query:
+            self.search.grab_focus()
+            self.status.set_text("Введите имя пакета, например ripgrep или python3Packages.requests")
+            return
+
+        def run():
+            names = backend.package_matches(self.directory, query)
+            return names, backend.package_page(self.directory, names[:backend.PAGE], self.configured)
+
+        def done(result):
+            self.names, packages = result
+            self.query = query
+            self.results = []
+            self.offset = 0
+            self.set_columns(("Пакет", "В конфиге", "Stable", "Unstable", "Предложение"))
+            self.empty.set_text("Нет доступных пакетов. Уточните имя или посмотрите следующую страницу.")
+            while child := self.list.get_first_child():
+                self.list.remove(child)
+            self.append_packages(packages)
+            self.scroller.get_vadjustment().set_value(0)
+
+        self.work("Ищу в Stable и Unstable из flake.lock…", run, done)
+
+    def fetch_more(self, *_):
+        names = self.names[self.offset:self.offset + backend.PAGE]
+        self.work("Сравниваю версии…",
+                  lambda: backend.package_page(self.directory, names, self.configured),
+                  self.append_packages)
+
+    def append_packages(self, packages):
+        self.offset = min(len(self.names), self.offset + backend.PAGE)
+        for pkg in packages:
+            row = Gtk.ListBoxRow()
+            row.package = pkg
+            recommendation = ("Выбран" if pkg.choice else "—") if pkg.blocked else pkg.preferred.capitalize()
+            row.set_child(self.line((pkg.name, pkg.configured, pkg.stable, pkg.unstable, recommendation)))
+            self.list.append(row)
+            self.results.append(pkg)
+        if self.results and not self.list.get_selected_row():
+            self.list.select_row(self.list.get_row_at_index(0))
+        self.status.set_text(f"Пакетов: {len(self.results)}  ·  Проверено имён: {self.offset} из {len(self.names)}")
+
+    def confirm_source(self, remove):
+        pkg = getattr(self.list.get_selected_row(), "package", None)
+        if not pkg or self.busy or self.query != self.search.get_text().strip():
+            return
+        title = f"Снять выбор источника для {pkg.name}?" if remove else f"Выбрать {pkg.name} {pkg.version}?"
+        change = (f"Удалить запись о {pkg.name}. Если пакет не добавлен отдельно, он исчезнет из следующего поколения."
+                  if remove else f"Записать {pkg.snippet}. Версия зависит от выбранного канала в flake.lock.")
+        detail = f"{backend.SOURCES}\n{change}\nФайлы flake.lock и versions/updates.json останутся без изменений."
+
+        def run():
+            resolved = backend.write_package(self.directory, pkg, remove)
+            return resolved, backend.items(resolved, desktop_inventory())
+
+        def done(result):
+            self.configured, self.rows = result
+            self.releases = {}
+            self.available.set_active(False)
+            self.search.set_text(pkg.name)
+            self.show_rows()
+            self.status.set_text("Выбор сохранён. Для применения нажмите «Собрать и установить…».")
+
+        self.ask(title, detail, lambda: self.work("Проверяю конфигурацию NixOS…", run, done))
 
     def check_updates(self, *_):
         if self.busy or self.directory is None:
@@ -311,6 +455,7 @@ class Window(Gtk.ApplicationWindow):
                   f"Будет обновлён вход {item.source} в flake.lock. Это может обновить и другие пакеты этого источника.")
 
         def done(resolved):
+            self.configured = resolved
             for key, row in self.rows.items():
                 if row.name in resolved:
                     version = resolved[row.name]["version"]

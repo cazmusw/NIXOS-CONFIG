@@ -1,10 +1,11 @@
-{ ... }:
+{ lib, mosaicSelected, ... }:
 
 let
   docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 in
 {
   programs.firefox = {
+    package = lib.mkIf (mosaicSelected ? firefox) mosaicSelected.firefox;
     enable = true;
 
     policies.Handlers = {
