@@ -12,6 +12,7 @@
     "rust-rover" "opencode" "opencode-desktop" "antigravity-ide"
     "python3" "flutter" "rustup" "clang" "cmake" "ninja" "pkg-config"
   ];
+  video = [ "celluloid" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];
   assistants = [ "chatgpt" "lmstudio" ];

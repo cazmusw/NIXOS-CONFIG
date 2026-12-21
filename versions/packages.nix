@@ -49,6 +49,7 @@
   ayugram-desktop = { source = "stable"; };
   easyeffects = { source = "stable"; };
   prismlauncher = { source = "stable"; };
+  celluloid = { source = "stable"; };
   grim = { source = "stable"; };
   flameshot = { source = "stable"; };
   appimage-run = { source = "stable"; };

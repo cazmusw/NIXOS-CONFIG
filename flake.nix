@@ -28,7 +28,10 @@
       versions = import ./versions;
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
-      packages.${system}.mosaic-updater = updater (import nixpkgs { inherit system; });
+      packages.${system} = let pkgs = import nixpkgs { inherit system; }; in {
+        mosaic-updater = updater pkgs;
+        bb-ide = pkgs.callPackage ./modules/applications/bb.nix {};
+      };
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.vibeshell = inputs.vibeshell.packages.${system}.default;
@@ -36,7 +39,7 @@
           ./hosts/nixos
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [ (updater pkgs) discordPhoenix claudeDesktop ];
+            environment.systemPackages = [ (updater pkgs) discordPhoenix claudeDesktop inputs.self.packages.${system}.bb-ide ];
             xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
             environment.etc."mosaic-updater/catalog.json".text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
