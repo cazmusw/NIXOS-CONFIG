@@ -123,7 +123,6 @@
     },
     "root": {
       "inputs": {
-        "discord-phoenix": "discord-phoenix",
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-chatgpt": "nixpkgs-chatgpt",
         "nixpkgs-unstable": "nixpkgs-unstable",

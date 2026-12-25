@@ -2,7 +2,7 @@
   nixpkgs.config.allowUnfree = true;
   programs.nix-ld.enable = true;
   nix = {
-    gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 14d"; };
+    gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 7d"; };
     optimise.automatic = true;
     settings = {
       experimental-features = [ "nix-command" "flakes" ];

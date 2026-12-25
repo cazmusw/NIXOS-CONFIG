@@ -178,7 +178,7 @@ class Window(Gtk.ApplicationWindow):
             self.list.remove(child)
         for key, item in sorted(self.rows.items(), key=lambda pair: (not pair[1].update, pair[1].title.casefold())):
             sources = {"nixpkgs": "NixOS", "nixpkgs-unstable": "NixOS Unstable",
-                       "vibeshell": "GitHub", "discord-phoenix": "Tangled",
+                       "vibeshell": "GitHub",
                        "upstream": "Официальный релиз"}
             row = Gtk.ListBoxRow()
             row.item = item
