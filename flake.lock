@@ -1,61 +1,22 @@
 {
   "nodes": {
-    "claude-desktop": {
-      "inputs": {
-        "flake-parts": "flake-parts",
-        "nixpkgs": [
-          "nixpkgs-unstable"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797037976,
-        "narHash": "sha256-fxdZqgfRK7wsDM3DMDz3cKIuCxiOHo98mkjG2o2M/9A=",
-        "owner": "aaddrick",
-        "repo": "claude-desktop-debian",
-        "rev": "219aa62ad04635a6bfb8d93c1dc760ecf0a6baae",
-        "type": "github"
-      },
-      "original": {
-        "owner": "aaddrick",
-        "repo": "claude-desktop-debian",
-        "type": "github"
-      }
-    },
     "discord-phoenix": {
       "inputs": {
         "nixpkgs": "nixpkgs",
         "sunbird": "sunbird"
       },
       "locked": {
-        "lastModified": 1796892652,
-        "narHash": "sha256-UmGePpvbvh/KKQcBWlw3Lb636yZgy2aSk7CBwkEujFA=",
+        "lastModified": 1797583705,
+        "narHash": "sha256-6NUNdhyYpzlcLLIvIA4UZtU+T7BP9Z+ShnLzRcJEU94=",
         "ref": "refs/heads/main",
-        "rev": "98dfcc04b4215d3d288058eb510c5ffdf03f353b",
-        "revCount": 8,
+        "rev": "657ff53702eaee4a5ddf9fe1107a657c254dba29",
+        "revCount": 10,
         "type": "git",
         "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
       },
       "original": {
         "type": "git",
         "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
-      }
-    },
-    "flake-parts": {
-      "inputs": {
-        "nixpkgs-lib": "nixpkgs-lib"
-      },
-      "locked": {
-        "lastModified": 1796169493,
-        "narHash": "sha256-Ljl9I/IJyDOIfWQtXod8f81JnDgc4HoveQrobekrtX4=",
-        "owner": "hercules-ci",
-        "repo": "flake-parts",
-        "rev": "63bf28d1422cb81de4e64a29cb4c7b92ca5d97fc",
-        "type": "github"
-      },
-      "original": {
-        "owner": "hercules-ci",
-        "repo": "flake-parts",
-        "type": "github"
       }
     },
     "home-manager": {
@@ -112,21 +73,6 @@
         "type": "github"
       }
     },
-    "nixpkgs-lib": {
-      "locked": {
-        "lastModified": 1795928076,
-        "narHash": "sha256-2/n+aJ69nHqhMh3//zNOzohEu5bI29vtIhtXQ6Cns3M=",
-        "owner": "nix-community",
-        "repo": "nixpkgs.lib",
-        "rev": "052e13f3a0d2defdd6ac5024c21fc127d1da09ee",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-community",
-        "repo": "nixpkgs.lib",
-        "type": "github"
-      }
-    },
     "nixpkgs-unstable": {
       "locked": {
         "lastModified": 1796840808,
@@ -145,11 +91,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1796799557,
-        "narHash": "sha256-rrW2cA6jM5VYd2NOOsqf+MhcY+SbEPWKqzGN5HQ7pIY=",
+        "lastModified": 1797616968,
+        "narHash": "sha256-pv6XUMHcBT2kuCpkmNAsArwMfWVDijc7woXOC/LqjFI=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1a679097240bd2402722c2ee3340320ee9b770c5",
+        "rev": "048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c",
         "type": "github"
       },
       "original": {
@@ -177,7 +123,6 @@
     },
     "root": {
       "inputs": {
-        "claude-desktop": "claude-desktop",
         "discord-phoenix": "discord-phoenix",
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-chatgpt": "nixpkgs-chatgpt",
@@ -188,11 +133,11 @@
     "sunbird": {
       "flake": false,
       "locked": {
-        "lastModified": 1796868812,
-        "narHash": "sha256-4G+lNdZbcyBSVTqZYVZR59xyRsfOA+SivIZrRrJnpDc=",
+        "lastModified": 1797531006,
+        "narHash": "sha256-sSJaYneNw5avxnPGzn9Zb/t1vK6rxKGqxAEq8YhhrBc=",
         "owner": "sunbird-tools",
         "repo": "sunbird",
-        "rev": "d4ea59d6f6f4faaaaa09c49eb0a82a68ba77b913",
+        "rev": "f215d3acb6178fdba9d79081217a8113791be3b1",
         "type": "github"
       },
       "original": {
@@ -207,15 +152,16 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797260114,
-        "narHash": "sha256-fGSXqSmUvEqZnGTF0Hud67smXUs4OHtInsJzMDB/CHI=",
+        "lastModified": 1798151128,
+        "narHash": "sha256-ZV05kl6yjAgp5p7+EG9DNEUyWb0s1Z1kZbENmYopNWE=",
         "owner": "cazmusw",
         "repo": "VibeShell",
-        "rev": "5b6bebfd64820e5906520718ac0b4913531cba7a",
+        "rev": "649192c9ddb3898c66d8a038c9d432492708deee",
         "type": "github"
       },
       "original": {
         "owner": "cazmusw",
+        "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
         "repo": "VibeShell",
         "type": "github"
       }

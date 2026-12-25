@@ -1,5 +1,5 @@
 { ... }: {
-  time.timeZone = "Asia/Yakutsk";
+  time.timeZone = "Europe/Amsterdam";
 
   # Select internationalisation properties.
   i18n.defaultLocale = "en_US.UTF-8";

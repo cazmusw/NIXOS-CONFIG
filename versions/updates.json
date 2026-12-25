@@ -1,1 +1,6 @@
-{}
+{
+  "xpipe": {
+    "expectedVersion": "25.4",
+    "archiveHash": "sha256-bFMHM4FRh79w7qdxxxXm+fqns+wMHyh8V6seYlacSUU="
+  }
+}

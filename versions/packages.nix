@@ -2,6 +2,14 @@
 # attribute: optional package attribute path (e.g. "firefox-esr").
 # expectedVersion: optional assertion; checks a version, does not change it.
 {
+  glib = { source = "stable"; };
+  discord = { source = "stable"; };
+
+
+  alsa-lib = { source = "stable"; };
+  gtk4 = { source = "stable"; };
+  gtk4-layer-shell = { source = "stable"; };
+  wayland = { source = "stable"; };
   gdlauncher-carbon = {
     source = "stable";
     expectedVersion = "2.0.40";
@@ -15,9 +23,6 @@
     attribute = "jetbrains.rust-rover";
     expectedVersion = "2026.3.2";
   };
-  opencode = { source = "unstable"; };
-  opencode-desktop = { source = "unstable"; };
-  antigravity-ide = { source = "unstable"; };
   python3 = { source = "stable"; };
   flutter = { source = "stable"; };
   jdk = { source = "stable"; };
@@ -48,7 +53,6 @@
   firefox = { source = "stable"; };
   ayugram-desktop = { source = "stable"; };
   easyeffects = { source = "stable"; };
-  prismlauncher = { source = "stable"; };
   celluloid = { source = "stable"; };
   grim = { source = "stable"; };
   flameshot = { source = "stable"; };

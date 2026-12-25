@@ -4,13 +4,14 @@
   terminal = [ "git" "nano" "curl" "pciutils" "htop" "jq" "zip" "unzip" ];
   desktop = [ "alacritty" "fuzzel" "swaylock" "swayidle" "swaybg"
     "xwayland" "wl-clipboard" "brightnessctl" "pavucontrol" "libnotify" "xdg-utils" ];
-  internet = [ "firefox" "ayugram-desktop" ];
+  internet = [ "firefox" "ayugram-desktop" "discord" ];
   audio = [ "easyeffects" ];
   remote = [ "xpipe" ];
-  games = [ "prismlauncher" "gdlauncher-carbon" ];
+  games = [ "gdlauncher-carbon" ];
   development = [
-    "rust-rover" "opencode" "opencode-desktop" "antigravity-ide"
+    "rust-rover"
     "python3" "flutter" "rustup" "clang" "cmake" "ninja" "pkg-config"
+    "glib" "gtk4" "gtk4-layer-shell" "wayland" "alsa-lib"
   ];
   video = [ "celluloid" ];
   graphics = [ "grim" "flameshot" ];

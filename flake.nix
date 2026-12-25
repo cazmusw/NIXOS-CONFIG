@@ -5,12 +5,8 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-chatgpt.url = "github:NixOS/nixpkgs/nixos-26.11";
-    vibeshell.url = "github:cazmusw/VibeShell";
+    vibeshell.url = "github:cazmusw/VibeShell?ref=dot/vibeshell-architecture-20261221-115422-7911156828";
     discord-phoenix.url = "git+https://tangled.org/neoney.tngl.sh/discord-phoenix-nix";
-    claude-desktop = {
-      url = "github:aaddrick/claude-desktop-debian";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-    };
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
@@ -19,12 +15,7 @@
       system = "x86_64-linux";
       updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
       discordPhoenix = inputs.discord-phoenix.packages.${system}.discord-phoenix;
-      claudeDesktop = inputs.claude-desktop.packages.${system}.claude-desktop.overrideAttrs (old: {
-        postInstall = (old.postInstall or "") + ''
-          sed -i '0,/^Name=.*/s//Name=Claude Desktop (Linux)/' \
-            "$out/share/applications/com.anthropic.Claude.desktop"
-        '';
-      });
+
       versions = import ./versions;
       packagesBySource = import ./tools/mosaic-updater/packages.nix { inherit inputs system; };
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
@@ -37,12 +28,12 @@
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.mosaicSelected = packagesBySource.selected;
-        specialArgs.vibeshell = inputs.vibeshell.packages.${system}.default;
+        specialArgs.vibeshell = inputs.vibeshell.packages.${system}.desktop-fast;
         modules = [
           ./hosts/nixos
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [ (updater pkgs) discordPhoenix claudeDesktop inputs.self.packages.${system}.bb-ide ];
+            environment.systemPackages = [ (updater pkgs) discordPhoenix inputs.self.packages.${system}.bb-ide ];
             xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
             environment.etc."mosaic-updater/catalog.json".text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
@@ -79,11 +70,7 @@
             version = discordPhoenix.version;
             source = "discord-phoenix";
           };
-          ${claudeDesktop.pname} = {
-            title = "Claude Desktop (Linux)";
-            version = claudeDesktop.version;
-            source = "claude-desktop";
-          };
+
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
           "proton-ge-bin" = {
             title = "GE-Proton";
