@@ -119,6 +119,24 @@ Super+D открывает центр приложений VibeShell. Если �
 источника в `versions/packages.nix`. Специальные настройки приложения размещай
 в `modules/applications/` и подключай через его `default.nix`.
 
+## Basalt для Blackwell
+
+[Basalt](https://github.com/jesdga95/basalt) устанавливается из официального архива Linux x64. Версия и SHA-256 закреплены в `versions/desktop-apps.nix`. В окружении движка доступны cuBLAS 13, FFmpeg и Python с зависимостями сервера. Для проверки без переключения поколения выполните `nix run .#basalt -- doctor`.
+
+После установки поколения выберите модель в [руководстве Basalt](https://github.com/jesdga95/basalt/blob/v0.11.0/docs/install.md). Пример для Qwen4 требует свободного места под веса. Запускайте команды в отдельном доступном для записи каталоге вне репозитория.
+
+```sh
+basalt doctor
+hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
+basalt serve --model "$PWD/models/Qwen4-35B-A3B-NVFP4.basalt" --host 127.0.0.1 --port 8080
+```
+
+Сборка системы не скачивает модели и не запускает сервер.
+
+## GitHub по HTTPS
+
+Git использует GNOME Keyring для `https://github.com`. При первом запросе в графическом сеансе введите логин GitHub и действующий токен в поле пароля Git. После успешной авторизации Git сохранит запись в связке ключей. Истёкший или отозванный токен потребуется заменить. Не добавляйте токен в URL, файлы Nix или Git.
+
 ## Запуск Windows-приложений
 
 При открытии `.exe` из Mosaic используется Proton. `LoliLand.exe` запускается

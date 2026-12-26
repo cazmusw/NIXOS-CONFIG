@@ -34,6 +34,9 @@ let
     in selected.labwc.version == "test-custom-version";
     labwcVersion = flake.nixosConfigurations.nixos.pkgs.labwc.version == base.labwc.version;
     xpipeVersion = flake.nixosConfigurations.nixos.pkgs.xpipe.version == base.packages.xpipe.expectedVersion;
+    basaltVersion = flake.mosaicUpdaterCatalog.basalt.version == (import ../versions/desktop-apps.nix).basalt.version;
+    basaltInstalled = builtins.any (pkg: pkg.outPath == flake.packages.${system}.basalt.outPath)
+      flake.nixosConfigurations.nixos.config.environment.systemPackages;
     groupCoverage = let groups = import ../settings/package-groups.nix;
       in builtins.all (name: builtins.hasAttr name base.packages) (builtins.concatLists (builtins.attrValues groups));
   };

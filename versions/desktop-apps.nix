@@ -1,4 +1,8 @@
 {
+  basalt = {
+    version = "0.11.0";
+    hash = "sha256-OTJQ0MIOd+ZIZ/se3BG5cD1dMdTqEpNDtQAHBRWFT9w=";
+  };
   chatgpt = {
     version = "26.1209.32027";
     src = {

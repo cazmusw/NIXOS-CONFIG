@@ -18,8 +18,9 @@
       packagesBySource = import ./tools/mosaic-updater/packages.nix { inherit inputs system; };
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
-      packages.${system} = let pkgs = import nixpkgs { inherit system; }; in {
+      packages.${system} = let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; in {
         mosaic-updater = updater pkgs;
+        basalt = pkgs.callPackage ./modules/applications/basalt.nix {};
         bb-ide = pkgs.callPackage ./modules/applications/bb.nix {};
       };
       mosaicPackageSearch = packagesBySource.search;
@@ -31,7 +32,12 @@
           ./hosts/nixos
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [ (updater pkgs) inputs.self.packages.${system}.bb-ide ];
+            environment.systemPackages = [
+              (updater pkgs)
+              inputs.self.packages.${system}.bb-ide
+              inputs.self.packages.${system}.basalt
+              pkgs.python313Packages.huggingface-hub
+            ];
             xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
             environment.etc."mosaic-updater/catalog.json".text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
@@ -64,6 +70,7 @@
           }) packagesBySource.selected;
         in packageRows // configuredRows // pins // selections // {
 
+          basalt = { title = "Basalt"; version = inputs.self.packages.${system}.basalt.version; source = "jesdga95/basalt"; };
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
           "proton-ge-bin" = {
             title = "GE-Proton";
