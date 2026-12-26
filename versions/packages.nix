@@ -51,7 +51,7 @@
   libnotify = { source = "stable"; };
   xdg-utils = { source = "stable"; };
   firefox = { source = "stable"; };
-  ayugram-desktop = { source = "stable"; };
+  ayugram-desktop = { source = "unstable"; };
   easyeffects = { source = "stable"; };
   celluloid = { source = "stable"; };
   grim = { source = "stable"; };

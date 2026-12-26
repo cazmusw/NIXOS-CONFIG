@@ -1,24 +1,5 @@
 {
   "nodes": {
-    "discord-phoenix": {
-      "inputs": {
-        "nixpkgs": "nixpkgs",
-        "sunbird": "sunbird"
-      },
-      "locked": {
-        "lastModified": 1797583705,
-        "narHash": "sha256-6NUNdhyYpzlcLLIvIA4UZtU+T7BP9Z+ShnLzRcJEU94=",
-        "ref": "refs/heads/main",
-        "rev": "657ff53702eaee4a5ddf9fe1107a657c254dba29",
-        "revCount": 10,
-        "type": "git",
-        "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
-      },
-      "original": {
-        "type": "git",
-        "url": "https://tangled.org/neoney.tngl.sh/discord-phoenix-nix"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -43,16 +24,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1795234589,
-        "narHash": "sha256-f/VVvxf5RsQgWVhUtefoca5ktVg0DA2bnkMOcmSnozo=",
-        "owner": "nixos",
+        "lastModified": 1797616968,
+        "narHash": "sha256-pv6XUMHcBT2kuCpkmNAsArwMfWVDijc7woXOC/LqjFI=",
+        "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
+        "rev": "048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c",
         "type": "github"
       },
       "original": {
-        "owner": "nixos",
-        "ref": "nixos-unstable",
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -91,22 +72,6 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1797616968,
-        "narHash": "sha256-pv6XUMHcBT2kuCpkmNAsArwMfWVDijc7woXOC/LqjFI=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "nixos-26.05",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "nixpkgs_3": {
-      "locked": {
         "lastModified": 1794552581,
         "narHash": "sha256-qXFIqA6FCcx7XeDzw0ZNlkDT9UiCzrNDwK8RuU8RcHM=",
         "owner": "NixOS",
@@ -123,39 +88,23 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2",
+        "nixpkgs": "nixpkgs",
         "nixpkgs-chatgpt": "nixpkgs-chatgpt",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "vibeshell": "vibeshell"
       }
     },
-    "sunbird": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797531006,
-        "narHash": "sha256-sSJaYneNw5avxnPGzn9Zb/t1vK6rxKGqxAEq8YhhrBc=",
-        "owner": "sunbird-tools",
-        "repo": "sunbird",
-        "rev": "f215d3acb6178fdba9d79081217a8113791be3b1",
-        "type": "github"
-      },
-      "original": {
-        "owner": "sunbird-tools",
-        "repo": "sunbird",
-        "type": "github"
-      }
-    },
     "vibeshell": {
       "inputs": {
         "home-manager": "home-manager",
-        "nixpkgs": "nixpkgs_3"
+        "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1798151128,
-        "narHash": "sha256-ZV05kl6yjAgp5p7+EG9DNEUyWb0s1Z1kZbENmYopNWE=",
+        "lastModified": 1798309985,
+        "narHash": "sha256-Qftpxpt8bgPgycVBbtuJpC4/Nfj9kX7DImAMiowflJ8=",
         "owner": "cazmusw",
         "repo": "VibeShell",
-        "rev": "649192c9ddb3898c66d8a038c9d432492708deee",
+        "rev": "2534ed45c09c212e01aed748a857dc79c96ba506",
         "type": "github"
       },
       "original": {
