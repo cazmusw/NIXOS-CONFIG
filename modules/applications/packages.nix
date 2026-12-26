@@ -34,6 +34,16 @@ let
     libxinerama
     libxext
     libxfixes
+    libxrender
+    libxpresent
+    libxtst
+    libxscrnsaver
+    libxxf86vm
+    libxdamage
+    libxcomposite
+    libxkbfile
+    xorgproto
+    libdecor
 
     # Graphics / Game development
     vulkan-loader
@@ -44,6 +54,12 @@ let
     mesa
     glfw
     SDL2
+    sdl3
+    libGLU
+    libepoxy
+    libva
+    shaderc
+    glm
 
     # Audio
     alsa-lib
@@ -55,6 +71,10 @@ let
     opus
     libvorbis
     flac
+    libogg
+    speex
+    openal
+    ffmpeg-headless
 
     # Hardware / USB / Input
     systemd
@@ -69,6 +89,10 @@ let
     libssh2
     libsodium
     libnghttp2
+    libssh
+    libgit2
+    libuv
+    libevent
 
     # Compression
     zlib
@@ -77,15 +101,21 @@ let
     xz
     lz4
     brotli
+    libarchive
+    libzip
 
     # Image processing
     libpng
     libjpeg
     libwebp
     libtiff
+    libavif
+    giflib
 
     # Databases
     sqlite
+    libpq
+    libmysqlclient
 
     # General purpose
     libffi
@@ -94,7 +124,36 @@ let
     pcre2
     icu
     expat
+    libyaml
+    json_c
+    jsoncpp
+    protobuf
+    grpc
+    libunwind
+    liburing
+    libuuid
+    libcap
+    libbsd
+    readline
+    ncurses
+    gmp
+    mpfr
+    boost
+    eigen
+    fmt
+    spdlog
+    tbb
+    # Native extensions and language bindings
+    python3
+    lua
+    ruby
+    nodejs-slim
   ];
+  # Clang remains the provider of cc/c++. Keep gcc, g++ and gfortran available.
+  tool = name:
+    if name == "gcc" then lib.setPrio 11 pkgs.gcc
+    else if name == "gfortran" then lib.setPrio 12 pkgs.gfortran
+    else pkgs.${name};
   node = pkg: { key = pkg.outPath; inherit pkg; };
   libs = map (entry: entry.pkg) (builtins.genericClosure {
     startSet = map node roots;
@@ -117,11 +176,14 @@ in {
       (lib.makeSearchPathOutput "dev" "share/pkgconfig" libs)
     ];
 
+    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+    CMAKE_PREFIX_PATH = lib.concatStringsSep ":" (lib.unique (map (p: (lib.getDev p).outPath) libs));
+    LIBRARY_PATH = lib.makeLibraryPath libs;
     CPATH = lib.makeSearchPathOutput "dev" "include" libs;
   };
 
   # Replace only the explicitly selected application, not its system-wide dependencies.
   environment.systemPackages = builtins.attrValues mosaicSelected
-    ++ map (name: pkgs.${name}) (builtins.filter include
+    ++ map tool (builtins.filter include
       (builtins.concatLists (builtins.attrValues groups)));
 }

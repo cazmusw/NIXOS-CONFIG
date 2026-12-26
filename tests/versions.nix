@@ -37,6 +37,8 @@ let
     basaltVersion = flake.mosaicUpdaterCatalog.basalt.version == (import ../versions/desktop-apps.nix).basalt.version;
     basaltInstalled = builtins.any (pkg: pkg.outPath == flake.packages.${system}.basalt.outPath)
       flake.nixosConfigurations.nixos.config.environment.systemPackages;
+    gnumakeInstalled = let host = flake.nixosConfigurations.nixos;
+      in builtins.any (pkg: pkg.outPath == host.pkgs.gnumake.outPath) host.config.environment.systemPackages;
     groupCoverage = let groups = import ../settings/package-groups.nix;
       in builtins.all (name: builtins.hasAttr name base.packages) (builtins.concatLists (builtins.attrValues groups));
   };

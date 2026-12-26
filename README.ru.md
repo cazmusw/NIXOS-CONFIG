@@ -119,6 +119,21 @@ Super+D открывает центр приложений VibeShell. Если �
 источника в `versions/packages.nix`. Специальные настройки приложения размещай
 в `modules/applications/` и подключай через его `default.nix`.
 
+## Среда разработки
+
+Группа `development` в `settings/package-groups.nix` включает GNU Make для генератора CMake `Unix Makefiles`, Ninja, Meson, Autotools, отладчики и компиляторы. Для C и C++ команды `cc` и `c++` остаются за Clang. Второй компилятор доступен через `gcc` и `g++`, Fortran через `gfortran`.
+
+Для Rust, Python, Go, JavaScript/TypeScript, Java/Kotlin, .NET, PHP, Ruby, Lua, Perl, Zig и Flutter установлены инструменты разработки. Версии пакетов задаются в `versions/packages.nix`. Зависимости конкретного проекта оставляйте в его манифесте и lock-файле.
+
+Список общих библиотек находится в `modules/applications/packages.nix`. После переключения поколения заново войдите в сеанс и откройте IDE, чтобы она получила обновлённые `PKG_CONFIG_PATH`, `CMAKE_PREFIX_PATH`, `CPATH`, `LIBRARY_PATH` и `LIBCLANG_PATH`. Проверка окружения для Rust и SDL на Linux выполняется командами
+
+```sh
+make --version
+pkg-config --modversion sdl3 alsa libudev wayland-client xkbcommon vulkan
+```
+
+Проект с `sdl3-sys` и `build-from-source-static` собирает свою версию SDL3 через CMake, даже если доступен системный пакет SDL3.
+
 ## Basalt для Blackwell
 
 [Basalt](https://github.com/jesdga95/basalt) устанавливается из официального архива Linux x64. Версия и SHA-256 закреплены в `versions/desktop-apps.nix`. В окружении движка доступны cuBLAS 13, FFmpeg и Python с зависимостями сервера. Для проверки без переключения поколения выполните `nix run .#basalt -- doctor`.

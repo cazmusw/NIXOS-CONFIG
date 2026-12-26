@@ -11,6 +11,11 @@
   development = [
     "rust-rover"
     "python3" "flutter" "rustup" "clang" "cmake" "ninja" "pkg-config"
+    "gnumake" "meson" "autoconf" "automake" "libtool" "m4" "bison" "flex" "nasm"
+    "gcc" "gfortran" "gdb" "lldb" "patchelf" "protobuf" "wayland-scanner"
+    "shaderc" "glslang" "vulkan-tools"
+    "uv" "nodejs" "pnpm" "typescript" "go" "dotnet-sdk_10" "maven" "gradle" "kotlin"
+    "ruby" "perl" "php" "composer" "lua" "luarocks" "zig" "shellcheck"
     "glib" "gtk4" "gtk4-layer-shell" "wayland" "alsa-lib"
   ];
   video = [ "celluloid" ];
