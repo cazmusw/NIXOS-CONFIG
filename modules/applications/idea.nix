@@ -35,7 +35,7 @@ in
         product = title;
       };
       src = pkgs.fetchurl {
-        url = "https://download.jetbrains.com/idea/idea-${version}.tar.gz";
+        url = "https://download.jetbrains.com/idea/ideaIU-${version}.tar.gz";
         inherit sha256;
       };
       postInstall = (old.postInstall or "") + ''

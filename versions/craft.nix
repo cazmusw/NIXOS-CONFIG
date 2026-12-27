@@ -3,8 +3,8 @@
     {
       name = "deckcraft";
       title = "DeckCraft";
-      version = "0.20.0";
-      sha256 = "55343fb3b2dcb1ffca35623b0f8321cdee59639edfad2c66a30bfba960058ed0";
+      version = "0.21.0";
+      sha256 = "eb68ab12287e12c6d2ff9b2a8cd928a944f62e318762f8cc74d79037a24cddd3";
       category = "Office";
     }
     {
@@ -17,8 +17,8 @@
     {
       name = "wordcraft";
       title = "WordCraft";
-      version = "0.21.0";
-      sha256 = "caeeab2eb38eb289b556670c565f792bad98ffe587dba045f7a7c281e107f863";
+      version = "0.22.0";
+      sha256 = "976e2aef6a73c3729927cb514b82968ff16f1710932f8f2ded6cc97d3277dd7b";
       category = "Office";
     }
     {

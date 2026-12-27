@@ -16,12 +16,12 @@
   };
   lmstudio = {
     source = "unstable";
-    expectedVersion = "0.4.31-1";
+    expectedVersion = "0.4.32-3";
   };
   rust-rover = {
     source = "stable";
     attribute = "jetbrains.rust-rover";
-    expectedVersion = "2026.3.2";
+    expectedVersion = "2026.3.3";
   };
   python3 = { source = "stable"; };
   flutter = { source = "stable"; };
@@ -96,8 +96,8 @@
   umu-launcher = { source = "stable"; };
   proton-ge-bin = {
     source = "stable";
-    expectedVersion = "GE-Proton11-18";
-    archiveHash = "126ce7ac065fed9a239e1190e518d065db92ddd62ef37adbb07d4c4f77a221ce";
+    expectedVersion = "GE-Proton11-20";
+    archiveHash = "7a5212a5ef8329daebd726afa45db6281f8e9d7d7b1f9da17db3020f8c22bff1";
   };
   tuigreet = { source = "stable"; };
   uwsm = { source = "stable"; };
