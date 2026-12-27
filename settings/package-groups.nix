@@ -18,7 +18,7 @@
     "ruby" "perl" "php" "composer" "lua" "luarocks" "zig" "shellcheck"
     "glib" "gtk4" "gtk4-layer-shell" "wayland" "alsa-lib"
   ];
-  video = [ "celluloid" ];
+  video = [ "celluloid" "gpu-screen-recorder-ui" ];
   graphics = [ "grim" "flameshot" ];
   compatibility = [ "appimage-run" "umu-launcher" ];
   assistants = [ "chatgpt" "lmstudio" ];

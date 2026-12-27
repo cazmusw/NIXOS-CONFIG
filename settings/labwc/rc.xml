@@ -7,6 +7,7 @@
   <focus><followMouse>no</followMouse></focus>
   <keyboard>
     <default />
+    <keybind key="A-z"><action name="Execute" command="mosaic-overlay" /></keybind>
     <keybind key="Print"><action name="Execute" command="uwsm app -- flameshot gui" /></keybind>
     <keybind key="W-t"><action name="Execute" command="uwsm app -- alacritty" /></keybind>
     <keybind key="W-d"><action name="Execute" command="shellctl launcher" /></keybind>

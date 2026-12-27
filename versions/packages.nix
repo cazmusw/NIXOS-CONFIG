@@ -92,6 +92,7 @@
   celluloid = { source = "stable"; };
   grim = { source = "stable"; };
   flameshot = { source = "stable"; };
+  gpu-screen-recorder-ui = { source = "unstable"; expectedVersion = "2.0.1"; };
   appimage-run = { source = "stable"; };
   umu-launcher = { source = "stable"; };
   proton-ge-bin = {
