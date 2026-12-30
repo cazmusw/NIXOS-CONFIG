@@ -1,2 +1,5 @@
 /.idea/
 /settings/easyeffects-local.nix
+
+/local/
+__pycache__/

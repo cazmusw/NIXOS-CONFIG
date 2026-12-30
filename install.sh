@@ -79,6 +79,15 @@ trap 'exit 143' TERM HUP
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/nixos-install.XXXXXXXX")
 mkdir -- "$work_dir/config"
 cp -a -- "$SOURCE_DIR/." "$work_dir/config/"
+# Work with path flakes so ignored, machine-local files are included.
+rm -rf -- "$work_dir/config/.git"
+bash "$work_dir/config/hosts/nixos/prepare-local.sh" "$work_dir/config" "$ETC_DIR/nixos"
+# Keep the optional per-machine EasyEffects settings on a shared-config update.
+if [[ ! -e "$work_dir/config/settings/easyeffects-local.nix" &&
+      -f "$ETC_DIR/nixos/settings/easyeffects-local.nix" &&
+      ! -L "$ETC_DIR/nixos/settings/easyeffects-local.nix" ]]; then
+  cp -- "$ETC_DIR/nixos/settings/easyeffects-local.nix" "$work_dir/config/settings/"
+fi
 flake="path:$work_dir/config#nixosConfigurations.nixos.config.system.build.toplevel"
 # Keep both stages on the local daemon by default, including under sudo.
 export NIX_REMOTE="${NIX_REMOTE:-daemon}"

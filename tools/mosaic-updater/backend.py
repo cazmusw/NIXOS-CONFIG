@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 
 
 NIX = ("nix", "--extra-experimental-features", "nix-command flakes")
+INSTALLED_LOCAL = Path("/etc/nixos/local")
 PIN_FILES = ("flake.nix", "flake.lock", "versions/updates.json")
 SETTINGS = "versions/updates.json"
 REPOSITORIES = {
@@ -227,6 +228,21 @@ def stage(root, destination):
     shutil.copytree(root, destination, ignore=shutil.ignore_patterns(
         ".git", "result", "result-*", "__pycache__", "https:"),
         symlinks=True)
+    # Match install.sh: a writable checkout is not authoritative for machine settings.
+    # On a configured Mosaic system, use the installed profile for validation only.
+    local = destination / "local"
+    if local.is_symlink():
+        local.unlink()
+    elif local.exists():
+        shutil.rmtree(local)
+    if INSTALLED_LOCAL.exists() or INSTALLED_LOCAL.is_symlink():
+        if (INSTALLED_LOCAL.is_symlink() or
+                not all((INSTALLED_LOCAL / name).is_file()
+                        for name in ("machine.json", "hardware-configuration.nix")) or
+                any(p.is_symlink() or not (p.is_file() or p.is_dir())
+                    for p in INSTALLED_LOCAL.rglob("*"))):
+            raise ValueError("Неполный или небезопасный локальный профиль /etc/nixos/local")
+        shutil.copytree(INSTALLED_LOCAL, local)
     for name in PIN_FILES:
         if (destination / name).is_symlink():
             raise ValueError(f"{name} должен быть обычным файлом")
