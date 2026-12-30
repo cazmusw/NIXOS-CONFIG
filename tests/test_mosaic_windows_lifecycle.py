@@ -185,3 +185,15 @@ elif sys.argv[1].endswith("unins000.exe"):
         self.call("--confirm","--uninstall-id",app["id"],"--approved-plan",up["approval"])
         trace=[json.loads(line)[1:] for line in (self.data/"trace").read_text().splitlines()]
         self.assertEqual(trace[-2:],[["msiexec","/f",new],["msiexec","/x",new]])
+
+    def test_installed_application_inherits_explicit_installer_runner(self):
+        # The staging wrapper has its own identity but runs only our synthetic process.
+        staging=self.home/"wine-staging";staging.symlink_to(self.home/"runner")
+        self.command[2:2]=["--wine-staging",staging]
+        self.call("--confirm","--runner","wine-staging","--install","--",self.install)
+        app=next(r for r in self.rows() if r["status"]=="installed")
+        self.install.unlink()
+        self.call("--launch-id",app["id"])
+        after=next(r for r in self.rows() if r["id"]==app["id"])
+        self.assertEqual(after["runner_version"],str(staging))
+        self.assertEqual(after["prefix"],app["prefix"])

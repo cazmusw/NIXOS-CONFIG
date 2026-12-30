@@ -180,6 +180,8 @@ def managed(a):
         conf=runners.config(row["config"])
         # Explicit alternatives override defaults, but never retry another runner after execution.
         name=a.runner or conf.get("runner","auto")
+        if name=="auto" and not special and db.family(row["prefix"]):
+            name=db.family(row["prefix"])
         if name=="auto" and row["legacy"] and not special:
             name="wine-stable" if prefix.parent.name=="windows-wine" else "ge-proton"
         elif name=="auto" and row["runner"]=="wine-stable" and not special:
@@ -227,6 +229,8 @@ def managed(a):
                 if row["previous"] is not None: db.rollback(ident)
                 db.status(ident,"cancelled" if status in (-15,130,143,1602) else "failed")
                 return status if status>0 else 128-status
+            family=("wine-staging" if wine and wine==a.wine_staging else "wine-stable") if wine else ("wineland" if a.wineland and proton==a.wineland else "ge-proton")
+            db.establish_runner(row["prefix"],family)
             db.db.execute("UPDATE applications SET last_launch=unixepoch(),runner_version=? WHERE id=?",
                           (str(wine or proton),ident))
             if a.uninstall_id:

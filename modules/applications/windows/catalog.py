@@ -63,6 +63,7 @@ class Catalog:
           size INTEGER, installed INTEGER, last_launch INTEGER, status TEXT NOT NULL DEFAULT 'ready',
           config TEXT NOT NULL DEFAULT '{}', previous TEXT DEFAULT NULL, UNIQUE(prefix, executable));
         CREATE TABLE IF NOT EXISTS owned(id TEXT PRIMARY KEY REFERENCES applications(id), executable TEXT NOT NULL, proof TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS prefix_runner(prefix TEXT PRIMARY KEY REFERENCES prefixes(id), runner TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, app TEXT NOT NULL, at INTEGER NOT NULL, event TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS match_signature ON applications(signature);
         CREATE INDEX IF NOT EXISTS app_executable ON applications(executable);
@@ -103,6 +104,15 @@ class Catalog:
         if path.resolve() != path or path.lstat().st_uid != os.getuid():
             raise ValueError("Untrusted Windows environment")
         return path
+
+    def family(self,prefix):
+        row=self.db.execute("SELECT runner FROM prefix_runner WHERE prefix=?", (prefix,)).fetchone()
+        return row[0] if row else None
+
+    def establish_runner(self,prefix,name):
+        if name not in ("wineland","ge-proton","wine-stable","wine-staging"):
+            raise ValueError("Invalid environment runner")
+        self.db.execute("INSERT OR IGNORE INTO prefix_runner VALUES(?,?)",(prefix,name))
 
     def target(self, app):
         return Path(self.row(app)["executable"]).resolve(strict=True)
