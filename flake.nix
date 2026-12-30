@@ -1,5 +1,5 @@
 {
-  description = "Modular NixOS configuration for catalyst";
+  description = "Modular Mosaic NixOS configuration";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";

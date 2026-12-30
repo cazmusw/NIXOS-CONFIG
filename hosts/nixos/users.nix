@@ -1,7 +1,8 @@
-{ config, pkgs, lib, ... }: {
-  users.users.catalyst = {
+{ lib, machine, ... }: {
+  users.users.${machine.username} = {
     isNormalUser = true;
-    description = "catalyst";
+    description = machine.username;
     extraGroups = [ "networkmanager" "wheel" ];
-  };
+  } // lib.optionalAttrs (machine ? uid) { inherit (machine) uid; }
+    // lib.optionalAttrs (machine ? home) { inherit (machine) home; };
 }

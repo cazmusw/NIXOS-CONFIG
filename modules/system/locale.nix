@@ -1,10 +1,10 @@
-{ ... }: {
-  time.timeZone = "Europe/Amsterdam";
+{ lib, machine, ... }: {
+  time.timeZone = lib.mkDefault (machine.timezone or null);
 
   # Select internationalisation properties.
-  i18n.defaultLocale = "en_US.UTF-8";
+  i18n.defaultLocale = lib.mkDefault "en_US.UTF-8";
 
-  i18n.extraLocaleSettings = {
+  i18n.extraLocaleSettings = lib.mkDefault {
     LC_ADDRESS = "ru_RU.UTF-8";
     LC_IDENTIFICATION = "ru_RU.UTF-8";
     LC_MEASUREMENT = "ru_RU.UTF-8";

@@ -488,7 +488,7 @@ class Window(Gtk.ApplicationWindow):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    default = Path("/mnt/main/PROJECTS/VISUAL STUDIO/NIXOS-CONFIG")
+    default = Path.home() / "NIXOS-CONFIG"
     parser.add_argument("config", type=Path, nargs="?", default=default if default.is_dir() else Path("/etc/nixos"))
     parser.add_argument("--list-json", action="store_true", help="print the local inventory")
     args = parser.parse_args()

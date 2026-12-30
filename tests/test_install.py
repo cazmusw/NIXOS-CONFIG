@@ -28,6 +28,20 @@ class InstallerTests(unittest.TestCase):
         script = script.replace('runtime="/run/user/', 'runtime="$TEST_RUNTIME/')
         (self.source / 'install.sh').write_text(script)
         shutil.copy(INSTALLER.with_name('restart-mosaic.sh'), self.source)
+        helper = self.source / 'hosts/nixos/prepare-local.sh'
+        helper.parent.mkdir(parents=True)
+        helper.write_text((INSTALLER.parent / 'hosts/nixos/prepare-local.sh').read_text()
+                          .replace('/sys/firmware/efi', shlex_quote(str(self.root / 'efi')))
+                          .replace('/sys/bus/pci/devices/', shlex_quote(str(self.root / 'pci')) + '/')
+                          .replace('-b $rootdev', '-n $rootdev'))
+        (self.root / 'efi').mkdir()
+        (self.root / 'pci').mkdir()
+        local = self.target / 'local'
+        local.mkdir()
+        (local / 'machine.json').write_text('{"username":"existing"}')
+        (local / 'hardware-configuration.nix').write_text('existing hardware')
+        (local / 'overrides.nix').write_text('local customization')
+
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.env = dict(os.environ, PATH=str(self.bin)+':'+os.environ['PATH'], TEST_LOG=str(self.root / 'commands'), TMPDIR=str(self.root), SUDO_USER="", XDG_DATA_HOME=str(self.root / 'data'))
@@ -39,8 +53,22 @@ class InstallerTests(unittest.TestCase):
         self.env['TEST_SYSTEM'] = str(self.system)
         for name in ('mosaic-services', 'mosaic-shell'):
             (self.system / 'sw/bin' / name).touch(mode=0o755)
-        self.command('id', 'if [[ "$1" == -nu ]]; then echo desktop-test-user; else echo 0; fi')
+        self.command('id', 'if [[ "$1" == -nu || "$1" == -un ]]; then echo desktop-test-user; elif [[ "$1" == -u && "${2:-}" == desktop-test-user ]]; then echo 1000; else echo 0; fi')
         self.command('chown', 'exit 0')
+        self.command('findmnt', """
+case "$*" in
+  '-rn -M / -o SOURCE') echo /dev/testroot ;;
+  '-rn -M /boot -o FSTYPE') echo vfat ;;
+  *) exit 1 ;;
+esac
+""")
+        self.command('lsblk', 'echo part')
+        self.command('hostname', 'echo testhost')
+        self.command('timedatectl', 'echo Asia/Chita')
+        self.command('getent', 'echo desktop-test-user:x:1000:100:Test:/tmp:/bin/bash')
+        self.command('nixos-generate-config', 'echo "generated hardware"')
+        self.command('uname', 'echo x86_64')
+
         self.command('nix', 'printf "build\\n" >> "$TEST_LOG"; printf "%s\\n" "$TEST_SYSTEM"; exit "${BUILD_FAILURE:-0}"')
         self.command('nixos-rebuild', 'printf "%s\\n" "$1" >> "$TEST_LOG"; exit "${ACTIVATION_FAILURE:-0}"')
         self.command('runuser', 'shift 3; exec "$@"')
@@ -98,8 +126,8 @@ esac
         p.write_text('#!/usr/bin/env bash\n'+body+'\n')
         p.chmod(0o755)
 
-    def run_install(self, *args, **env):
-        return subprocess.run(['bash', str(self.source / 'install.sh'), *args], env=self.env | env, capture_output=True, text=True, timeout=15)
+    def run_install(self, *args, answers='desktop-test-user\n\n26.05\nnone\nno\n', **env):
+        return subprocess.run(['bash', str(self.source / 'install.sh'), *args], env=self.env | env, input=answers, capture_output=True, text=True, timeout=15)
 
     def test_check_builds_without_changing_etc_or_activating(self):
         result = self.run_install('--check')
@@ -119,7 +147,10 @@ esac
         self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\n')
 
     def start_user_bus(self):
-        bus = socket.socket(socket.AF_UNIX)
+        try:
+            bus = socket.socket(socket.AF_UNIX)
+        except PermissionError:
+            self.skipTest("AF_UNIX sockets are unavailable in this sandbox")
         self.addCleanup(bus.close)
         bus.bind(str(self.runtime / 'bus'))
 
@@ -246,6 +277,64 @@ fi
         failed = list(self.etc.glob('nixos.failed.*/config/new.nix'))
         self.assertEqual(len(failed), 1)
         self.assertIn('switch --rollback', result.stderr)
+
+    def test_preserves_local_profile_over_checkout(self):
+        other = self.source / 'local'
+        other.mkdir()
+        (other / 'machine.json').write_text('foreign')
+        (other / 'hardware-configuration.nix').write_text('foreign UUID')
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.target / 'local/machine.json').read_text(), '{"username":"existing"}')
+        self.assertEqual((self.target / 'local/overrides.nix').read_text(), 'local customization')
+
+    def test_first_install_generates_machine_profile(self):
+        shutil.rmtree(self.target / 'local')
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        machine = json.loads((self.target / 'local/machine.json').read_text())
+        self.assertEqual(machine['username'], 'desktop-test-user')
+        self.assertEqual(machine['uid'], 1000)
+        self.assertEqual(machine['home'], '/tmp')
+        self.assertEqual(machine['timezone'], 'Asia/Chita')
+        self.assertEqual(machine['nvidia'], 'off')
+        self.assertEqual(machine['efiMountPoint'], '/boot')
+        self.assertEqual((self.target / 'local/hardware-configuration.nix').read_text(), 'generated hardware\n')
+
+    def test_nvidia_detection_requires_driver_choice(self):
+        shutil.rmtree(self.target / 'local')
+        gpu = self.root / 'pci/0000:01:00.0'
+        gpu.mkdir()
+        (gpu / 'vendor').write_text('0x10de\n')
+        (gpu / 'class').write_text('0x030000\n')
+        result = self.run_install(answers='desktop-test-user\n\n26.05\nopen\nnone\nyes\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        machine = json.loads((self.target / 'local/machine.json').read_text())
+        self.assertEqual(machine['nvidia'], 'open')
+        self.assertTrue(machine['autoMount'])
+
+    def test_first_check_never_publishes_profile(self):
+        shutil.rmtree(self.target / 'local')
+        result = self.run_install('--check')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.target / 'local').exists())
+        self.assertEqual((self.root / 'commands').read_text(), 'build\n')
+
+    def test_legacy_rejected_before_build(self):
+        shutil.rmtree(self.target / 'local')
+        (self.root / 'efi').rmdir()
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Legacy BIOS', result.stderr)
+        self.assertFalse((self.root / 'commands').exists())
+
+    def test_incomplete_profile_rejected_before_build(self):
+        (self.target / 'local/machine.json').unlink()
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / 'commands').exists())
 
     def test_missing_lockfile_fails_before_build(self):
         (self.source / 'flake.lock').unlink()
