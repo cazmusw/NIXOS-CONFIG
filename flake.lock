@@ -100,16 +100,16 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1798354016,
-        "narHash": "sha256-xnAYG4a0pc78b19JOH2mY9FTekctdriU2HhifppUYls=",
+        "lastModified": 1798652778,
+        "narHash": "sha256-LPPoJN3weGjkr/F0ZLvnmR53/dpLly5TqNoa7+KM0u0=",
         "owner": "cazmusw",
         "repo": "VibeShell",
-        "rev": "dfccfcba1eea4e12378cfc6eaa5b3f6381673db5",
+        "rev": "678e0daa581a1943c18405f0d384480be55cd095",
         "type": "github"
       },
       "original": {
         "owner": "cazmusw",
-        "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
+        "ref": "agents/2026-12-30-171802-mosaic-desktop",
         "repo": "VibeShell",
         "type": "github"
       }

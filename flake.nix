@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-chatgpt.url = "github:NixOS/nixpkgs/nixos-26.11";
-    vibeshell.url = "github:cazmusw/VibeShell?ref=dot/vibeshell-architecture-20261221-115422-7911156828";
+    vibeshell.url = "github:cazmusw/VibeShell?ref=agents/2026-12-30-171802-mosaic-desktop";
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
@@ -72,6 +72,11 @@
 
           basalt = { title = "Basalt"; version = inputs.self.packages.${system}.basalt.version; source = "jesdga95/basalt"; };
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
+          "proton-wineland" = {
+            title = "Proton Wineland";
+            version = (import ./versions/windows-runners.nix).wineland.version;
+            source = "upstream";
+          };
           "proton-ge-bin" = {
             title = "GE-Proton";
             version = pkgs.proton-ge-bin.version;
