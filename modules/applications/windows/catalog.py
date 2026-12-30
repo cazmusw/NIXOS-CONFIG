@@ -62,6 +62,8 @@ class Catalog:
           cwd TEXT NOT NULL, arguments TEXT NOT NULL DEFAULT '[]', uninstall TEXT DEFAULT '', icon TEXT DEFAULT '',
           size INTEGER, installed INTEGER, last_launch INTEGER, status TEXT NOT NULL DEFAULT 'ready',
           config TEXT NOT NULL DEFAULT '{}', previous TEXT DEFAULT NULL, UNIQUE(prefix, executable));
+        CREATE TABLE IF NOT EXISTS owned(id TEXT PRIMARY KEY REFERENCES applications(id), executable TEXT NOT NULL, proof TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, app TEXT NOT NULL, at INTEGER NOT NULL, event TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS match_signature ON applications(signature);
         CREATE INDEX IF NOT EXISTS app_executable ON applications(executable);
         PRAGMA user_version=1;
@@ -168,10 +170,17 @@ class Catalog:
                          installed=coalesce(installed,unixepoch()),status='installed' WHERE id=?""",
                         (record.get("DisplayName") or target.stem,record.get("DisplayVersion",""),record.get("Publisher",""),
                          record.get("DisplayIcon",""),record.get("UninstallString",""),record.get("EstimatedSize"),app))
+        from .retention import record as remember_owned
+        remember_owned(self,app)
         return app
+
+    def event(self,app,event):
+        self.db.execute("INSERT INTO events(app,at,event) VALUES(?,unixepoch(),?)",(app,event))
+        self.db.execute("DELETE FROM events WHERE seq < (SELECT max(seq)-2048 FROM events)")
 
     def status(self, app, state):
         self.db.execute("UPDATE applications SET status=? WHERE id=?",(state,app))
+        self.event(app,state)
 
     def configure(self, app, config):
         self.db.execute("UPDATE applications SET previous=config,config=?,runner=? WHERE id=?",
@@ -180,4 +189,3 @@ class Catalog:
     def rollback(self, app):
         self.db.execute("""UPDATE applications SET runner=coalesce(json_extract(previous,'$.runner'),'auto'),
                         config=previous,previous=NULL WHERE id=? AND previous IS NOT NULL""",(app,))
-

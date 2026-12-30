@@ -2,11 +2,12 @@
 import os
 from pathlib import Path
 from .catalog import uid
+from .retention import exclusive
 
 def preview(catalog, ident):
     row=catalog.row(ident)
     prefix=catalog.prefix(ident)
-    siblings=[x["id"] for x in catalog.rows() if x["prefix"]==row["prefix"] and x["status"]!="retired" and x["id"]!=ident]
+    siblings=[x["id"] for x in catalog.rows() if x["prefix"]==row["prefix"] and x["status"] not in ("retired","removed","installer-finished") and x["id"]!=ident]
     if row["legacy"] or siblings:
         raise ValueError("Cannot retire a legacy or shared environment")
     if prefix.parent!=catalog.root/"prefixes" or prefix.name!=row["prefix"]:
@@ -16,7 +17,7 @@ def preview(catalog, ident):
 def retire(catalog,ident,confirmed):
     if not confirmed:
         raise ValueError("Confirmation required")
-    with catalog.write():
+    with exclusive(catalog,ident),catalog.write():
         plan=preview(catalog,ident)
         path=Path(plan["prefix"])
         if os.path.ismount(path):
@@ -33,4 +34,3 @@ def retire(catalog,ident,confirmed):
     entry=catalog.data/"applications"/f"mosaic-windows-{ident}.desktop"
     entry.unlink(missing_ok=True)
     return str(dest)
-

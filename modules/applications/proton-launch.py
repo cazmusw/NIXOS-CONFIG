@@ -39,8 +39,10 @@ def open_lock(path):
 
 
 def scope_active(systemctl, unit):
-    return subprocess.run([systemctl, "--user", "is-active", "--quiet", unit],
-                          timeout=5).returncode == 0
+    code=subprocess.run([systemctl,"--user","is-active","--quiet",unit],timeout=5).returncode
+    if code not in (0,3,4):
+        raise RuntimeError("Cannot verify the user scope; no additional launch was attempted")
+    return code==0
 
 
 def start_application(args, exe, prefix, unit, wine_runner):
@@ -156,8 +158,15 @@ def managed(a):
         ident=a.launch_id or a.uninstall_id or a.repair_id
         if not (ident or a.executable):
             raise ValueError("Choose a Windows file or registered application")
-        exe=db.target(ident) if ident else a.executable.resolve(strict=True)
-        meta=formats.inspect_file(exe)
+        maintenance=a.uninstall_id or a.repair_id
+        if maintenance:
+            if a.runner or a.environment or a.executable or a.install:
+                raise ValueError("A confirmed maintenance plan cannot change runner, file or environment")
+            exe=Path(db.row(ident)["executable"])
+            meta={"kind":"maintenance"}
+        else:
+            exe=db.target(ident) if ident else a.executable.resolve(strict=True)
+            meta=formats.inspect_file(exe)
         if (a.install or a.uninstall_id or a.repair_id or meta["kind"] not in ("choice",)) and not a.confirm:
             raise ValueError("Confirm this installation, script, shortcut, registry or removal operation")
         special={"loliland.exe":a.wine,"claudesetup.exe":a.claude_installer,
@@ -177,19 +186,18 @@ def managed(a):
             name="wine-stable"
         wine,proton=runners.select(a,name,special)
         if proton: a.proton=proton
-        args=formats.arguments(exe,a.confirm)
-        if a.uninstall_id or a.repair_id:
-            args=uninstall.plan(db,ident)
-            if a.repair_id:
-                if args[:2]!=["msiexec","/x"]:
-                    raise ValueError("This application has no registered MSI repair command. Choose its original installer in this environment.")
-                args[1]="/f"
-        elif not a.install:
+        if maintenance:
+            reviewed,args=uninstall.review(db,ident,bool(a.repair_id))
+            if a.approved_plan!=reviewed["approval"]:
+                raise ValueError("Maintenance plan changed or was not approved. Review the current plan; nothing was run.")
+        else:
+            args=formats.arguments(exe,a.confirm)
+        if not maintenance and not a.install:
             args.extend(conf.get("arguments",[]))
         if conf.get("desktop") and not a.uninstall_id and not a.repair_id:
             args=["explorer","/desktop=Mosaic,"+conf["desktop"],*args]
         a.launch_args=args
-        a.launch_cwd=Path(conf.get("cwd") or exe.parent)
+        a.launch_cwd=(exe.parent if exe.parent.is_dir() else prefix) if maintenance else Path(conf.get("cwd") or exe.parent)
         a.extra_env=runners.environment(conf)
         locks=private_dir(db.root/".locks")
         previous=row["status"]
@@ -197,7 +205,23 @@ def managed(a):
             fcntl.flock(env_lock,fcntl.LOCK_SH)
             if db.row(ident)["status"]=="retired" or not prefix.is_dir():
                 raise ValueError("Environment changed; reopen the file")
-            status=launch_locked(a,exe,prefix,wine,locks,ident)
+            if maintenance:
+                # Bind to the displayed command snapshot under the environment lock;
+                # use that snapshot, not another lookup after consent.
+                approved,exact=uninstall.review(db,ident,bool(a.repair_id))
+                if a.approved_plan!=approved["approval"]:
+                    raise ValueError("Maintenance plan changed; review it again")
+                a.launch_args=exact
+            db.event(ident,"requested "+("uninstall" if a.uninstall_id else "repair" if a.repair_id else "install" if a.install else "launch"))
+            # Existing generations still use the per-executable scope name. Retain
+            # that guard for a migrated executable, not as the identity of its prefix.
+            old_key=hashlib.sha256(os.fsencode(exe)).hexdigest()
+            old_root=data/"mosaic-shell/windows-proton"
+            if row["legacy"] and old_root.is_dir() and not old_root.is_symlink():
+                guard=private_dir(private_dir(old_root)/".locks")
+                status=launch_locked(a,exe,prefix,wine,guard,old_key)
+            else:
+                status=launch_locked(a,exe,prefix,wine,locks,ident)
             if status==os.EX_TEMPFAIL: return status
             if status:
                 if row["previous"] is not None: db.rollback(ident)

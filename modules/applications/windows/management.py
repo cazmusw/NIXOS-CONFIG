@@ -8,7 +8,8 @@ from .formats import inspect_file
 from .migration import migrate,rescan
 from . import runners
 from .shortcuts import publish
-from .uninstall import plan
+from .uninstall import review
+from .retention import leftovers
 
 def options(p):
     p.add_argument("--managed",action="store_true")
@@ -22,8 +23,9 @@ def options(p):
     group.add_argument("--inspect",action="store_true")
     group.add_argument("--list",action="store_true")
     group.add_argument("--migrate",action="store_true")
-    for name in ("launch-id","uninstall-id","uninstall-preview","repair-id","retire-id","retire-preview","shortcut-id","desktop-id","config-id","rollback-id","rescan-id","folder-id"):
+    for name in ("launch-id","uninstall-id","uninstall-preview","repair-preview","repair-id","retire-id","retire-preview","shortcut-id","desktop-id","config-id","rollback-id","rescan-id","folder-id","logs-id","leftovers-id","cleanup-id"):
         group.add_argument("--"+name)
+    p.add_argument("--approved-plan")
     p.add_argument("--configuration",default="{}")
 
 def handle(a,db):
@@ -35,6 +37,12 @@ def handle(a,db):
     elif a.migrate:
         if not a.confirm: raise ValueError("Confirm importing existing Windows installations")
         result={"imported":migrate(db)}
+    elif a.logs_id:
+        db.row(a.logs_id)
+        result=[dict(row) for row in db.db.execute("SELECT at,event FROM events WHERE app=? ORDER BY seq DESC LIMIT 50",(a.logs_id,))]
+    elif a.leftovers_id or a.cleanup_id:
+        if a.cleanup_id and not a.confirm: raise ValueError("Confirm the reviewed cleanup")
+        result=leftovers(db,a.cleanup_id or a.leftovers_id,bool(a.cleanup_id))
     elif a.retire_preview:
         result=preview(db,a.retire_preview)
     elif a.retire_id:
@@ -48,8 +56,8 @@ def handle(a,db):
             if not folder.is_absolute() or folder==Path.home() or not folder.is_dir():
                 raise ValueError("No configured desktop directory")
         result={"path":str(publish(db,a.shortcut_id or a.desktop_id,folder))}
-    elif a.uninstall_preview:
-        result={"command":[str(x) for x in plan(db,a.uninstall_preview)]}
+    elif a.uninstall_preview or a.repair_preview:
+        result,_=review(db,a.uninstall_preview or a.repair_preview,bool(a.repair_preview))
     elif a.config_id:
         if not a.confirm: raise ValueError("Confirm saving compatibility settings")
         db.row(a.config_id)
@@ -70,4 +78,3 @@ def handle(a,db):
         return False
     print(json.dumps(result,ensure_ascii=False))
     return True
-
