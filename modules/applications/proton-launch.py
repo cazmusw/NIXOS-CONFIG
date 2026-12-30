@@ -9,6 +9,10 @@ import signal
 import stat
 import subprocess
 import sys
+import sqlite3
+import json
+from windows import management, formats, runners, migration, uninstall
+from windows.catalog import Catalog
 import time
 
 
@@ -41,6 +45,7 @@ def scope_active(systemctl, unit):
 
 def start_application(args, exe, prefix, unit, wine_runner):
     env = dict(os.environ, WINEPREFIX=str(prefix))
+    env.update(getattr(args,"extra_env",{}))
     runner = wine_runner or args.umu
     if wine_runner is None:
         env.update(PROTONPATH=str(args.proton), GAMEID="umu-default", STORE="none")
@@ -58,8 +63,8 @@ def start_application(args, exe, prefix, unit, wine_runner):
     return subprocess.Popen([
         args.systemd_run, "--user", "--scope", "--quiet", "--collect",
         "--expand-environment=no", f"--unit={unit}", "--property=TimeoutStopSec=5s", "--",
-        args.setpriv, "--no-new-privs", "--", runner, exe,
-    ], cwd=exe.parent, env=env)
+        args.setpriv, "--no-new-privs", "--", runner, *getattr(args,"launch_args",[exe]),
+    ], cwd=getattr(args,"launch_cwd",exe.parent), env=env)
 
 
 def main():
@@ -72,11 +77,16 @@ def main():
     parser.add_argument("proton", type=Path)
     parser.add_argument("systemd_run", type=Path)
     parser.add_argument("systemctl", type=Path)
-    parser.add_argument("executable", type=Path)
+    management.options(parser)
+    parser.add_argument("executable", type=Path, nargs="?")
     args = parser.parse_args()
     if os.getuid() == 0 or os.geteuid() == 0:
         raise ValueError("Launch Windows applications as a regular user")
 
+    if args.managed:
+        return managed(args)
+    if args.executable is None:
+        raise ValueError("Choose a local Windows file")
     exe = args.executable.resolve(strict=True)
     if not exe.is_file() or exe.suffix.casefold() != ".exe" or not os.access(exe, os.R_OK):
         raise ValueError("Choose a readable local .exe file")
@@ -93,6 +103,10 @@ def main():
     prefix = private_dir(root / key)
     # Keep one lock and one scope per executable across both launchers.
     locks = private_dir(proton_root / ".locks")
+    return launch_locked(args,exe,prefix,wine_runner,locks,key)
+
+
+def launch_locked(args,exe,prefix,wine_runner,locks,key):
     unit = f"mosaic-windows-{key}.scope"
     with open_lock(locks / key) as handle:
         # Keep the scope identity stable while stopping or starting its processes.
@@ -123,14 +137,94 @@ def main():
                     break
                 time.sleep(0.05)
         status = process.wait()
-        if status in (-signal.SIGTERM, 128 + signal.SIGTERM):
+        if args.managed:
+            # Keep the application lock while descendants remain in its transient scope.
+            while scope_active(args.systemctl, unit):
+                time.sleep(0.25)
+        if status in (-signal.SIGTERM, 128 + signal.SIGTERM) and not args.managed:
             return 0
         return status
+
+
+def managed(a):
+    data=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")
+    os.umask(0o077)
+    db=Catalog(data)
+    try:
+        if management.handle(a,db):
+            return 0
+        ident=a.launch_id or a.uninstall_id or a.repair_id
+        if not (ident or a.executable):
+            raise ValueError("Choose a Windows file or registered application")
+        exe=db.target(ident) if ident else a.executable.resolve(strict=True)
+        meta=formats.inspect_file(exe)
+        if (a.install or a.uninstall_id or a.repair_id or meta["kind"] not in ("choice",)) and not a.confirm:
+            raise ValueError("Confirm this installation, script, shortcut, registry or removal operation")
+        special={"loliland.exe":a.wine,"claudesetup.exe":a.claude_installer,
+                 "claude setup.exe":a.claude_installer}.get(exe.name.casefold())
+        if not ident:
+            ident=db.identity(exe,wine=bool(special),selected=a.environment)
+        row=db.row(ident)
+        if row["status"]=="retired":
+            raise ValueError("Environment is retired")
+        prefix=db.prefix(ident)
+        conf=runners.config(row["config"])
+        # Explicit alternatives override defaults, but never retry another runner after execution.
+        name=a.runner or conf.get("runner","auto")
+        if name=="auto" and row["legacy"] and not special:
+            name="wine-stable" if prefix.parent.name=="windows-wine" else "ge-proton"
+        elif name=="auto" and row["runner"]=="wine-stable" and not special:
+            name="wine-stable"
+        wine,proton=runners.select(a,name,special)
+        if proton: a.proton=proton
+        args=formats.arguments(exe,a.confirm)
+        if a.uninstall_id or a.repair_id:
+            args=uninstall.plan(db,ident)
+            if a.repair_id:
+                if args[:2]!=["msiexec","/x"]:
+                    raise ValueError("This application has no registered MSI repair command. Choose its original installer in this environment.")
+                args[1]="/f"
+        elif not a.install:
+            args.extend(conf.get("arguments",[]))
+        if conf.get("desktop") and not a.uninstall_id and not a.repair_id:
+            args=["explorer","/desktop=Mosaic,"+conf["desktop"],*args]
+        a.launch_args=args
+        a.launch_cwd=Path(conf.get("cwd") or exe.parent)
+        a.extra_env=runners.environment(conf)
+        locks=private_dir(db.root/".locks")
+        previous=row["status"]
+        with open_lock(locks/("env-"+row["prefix"])) as env_lock:
+            fcntl.flock(env_lock,fcntl.LOCK_SH)
+            if db.row(ident)["status"]=="retired" or not prefix.is_dir():
+                raise ValueError("Environment changed; reopen the file")
+            status=launch_locked(a,exe,prefix,wine,locks,ident)
+            if status==os.EX_TEMPFAIL: return status
+            if status:
+                if row["previous"] is not None: db.rollback(ident)
+                db.status(ident,"cancelled" if status in (-15,130,143,1602) else "failed")
+                return status if status>0 else 128-status
+            db.db.execute("UPDATE applications SET last_launch=unixepoch(),runner_version=? WHERE id=?",
+                          (str(wine or proton),ident))
+            if a.uninstall_id:
+                # The uninstaller's return value alone cannot prove removal.
+                if exe.exists():
+                    db.status(ident,"uninstall-returned")
+                else:
+                    db.status(ident,"removed")
+                    (db.data/"applications"/f"mosaic-windows-{ident}.desktop").unlink(missing_ok=True)
+            elif a.install or meta["kind"]=="installer":
+                found=migration.rescan(db,prefix)
+                db.status(ident,"installer-finished" if found else "needs-discovery")
+            else:
+                db.status(ident,"installed" if previous=="installed" else "ready")
+        return 0
+    finally:
+        db.close()
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.SubprocessError) as error:
         print(f"mosaic-umu-run: {error}", file=sys.stderr)
         raise SystemExit(1)

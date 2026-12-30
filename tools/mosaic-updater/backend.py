@@ -21,6 +21,7 @@ PIN_FILES = ("flake.nix", "flake.lock", "versions/updates.json")
 SETTINGS = "versions/updates.json"
 REPOSITORIES = {
     "labwc": "labwc/labwc",
+    "proton-wineland": "nanomatters/proton-salkim",
     "proton-ge-bin": "GloriousEggroll/proton-ge-custom",
     "xpipe": "xpipe-io/xpipe",
     **{f"{name}craft": f"storytold/{name}craft"
@@ -201,7 +202,9 @@ def upstream(name):
 
     repo = REPOSITORIES[name]
     tag, assets = github_release(repo)
-    version = tag.removeprefix("v")
+    version = tag.removeprefix("wineland-") if name == "proton-wineland" else tag.removeprefix("v")
+    if name == "proton-wineland" and not re.fullmatch(r"wineland-[0-9][0-9.]*-[0-9]{8}", tag):
+        raise ValueError("Unexpected Proton Wineland release tag")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,62}", version):
         raise ValueError("Неподдерживаемый тег выпуска")
     if name == "labwc":
@@ -209,6 +212,7 @@ def upstream(name):
     filename = {
         "xpipe": f"xpipe-portable-linux-x86_64.tar.gz",
         "proton-ge-bin": f"{tag}-x86_64.tar.gz",
+        "proton-wineland": f"proton-{tag}-x86_64.tar.xz",
     }.get(name, f"{name}-{version}-linux-x86_64.AppImage")
     path = f"/{repo}/releases/download/{tag}/{filename}"
     url = f"https://github.com{path}"
