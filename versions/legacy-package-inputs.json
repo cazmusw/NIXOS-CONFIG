@@ -1,0 +1,9 @@
+{
+  "versions/packages.nix": "1e80419bd62d3179c141557e679622a3b6f7c5824fbc54e57beb30f14dcf6db7",
+  "versions/desktop-apps.nix": "7ebac0efa693ebc09d40e6cfb1ef9c43ca8842bb7c12762d91accfea54ca897e",
+  "versions/craft.nix": "3a9055b6c6120228ee17b893af79fdb749de6e9fc41cb993d717d44c9d010e30",
+  "versions/idea.nix": "595017cc6ff183cf8188534f46d5ae05cacdbe84ee41e140daf2b4f68109b5d6",
+  "versions/updates.json": "30eb2642acae26dbed3a1adaab0b37fb6b4749f835758e3b22a55bf779f59b7a",
+  "versions/labwc.nix": "f23cfee7c20ff665a54f4956d120c93333d178479f38721145069e6cedfaf56e",
+  "settings/package-groups.nix": "55a4a052b971bf8f8f938d2bc1fd2348461bb34a1a9caca7688a6cc5f841595d"
+}

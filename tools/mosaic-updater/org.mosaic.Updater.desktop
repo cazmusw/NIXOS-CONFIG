@@ -1,8 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Mosaic Updates
-Name[ru]=Обновления Mosaic
+Name=Mosaic Applications
+Name[ru]=Приложения Mosaic
+Comment=Manage applications and review proposed configuration changes
+Comment[ru]=Управление приложениями и просмотр изменений конфигурации
 Exec=mosaic-updater
-Icon=system-software-update
+Icon=system-software-install
 Categories=System;Settings;
+Keywords=software;packages;NixOS;
+Keywords[ru]=программы;пакеты;NixOS;
 Terminal=false

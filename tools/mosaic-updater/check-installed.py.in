@@ -1,0 +1,19 @@
+"""InstallCheck: run only against the package output, with cwd outside sources."""
+from pathlib import Path
+import importlib
+import json
+import sys
+
+app = Path(sys.argv[1]).resolve(strict=True)
+sys.path.insert(0, str(app))
+for name in ("app", "backend", "project_model", "project_storage", "project_validation",
+             "apps_catalog", "apps_updates", "project_transaction", "service_policy"):
+    module = importlib.import_module(name)
+    assert Path(module.__file__).resolve().is_relative_to(app), name
+for source in app.rglob("*.py"):
+    compile(source.read_bytes(), str(source), "exec")
+for name in ("package-sources.schema.json", "legacy-package-baseline.json", "legacy-package-inputs.json", "package-types.json", "transaction-inputs.json"):
+    value = json.loads((app / "resources" / name).read_bytes())
+    expected = list if name in {"package-types.json", "transaction-inputs.json"} else dict
+    assert isinstance(value, expected) and value, name
+assert any((app / "ui").rglob("*.py")), "missing UI modules"

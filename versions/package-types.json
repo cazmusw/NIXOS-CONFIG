@@ -1,0 +1,10 @@
+[
+  "nixpkgs",
+  "appimage",
+  "archive",
+  "github",
+  "fetchzip",
+  "tarball",
+  "sourceOverride",
+  "binaryRecipe"
+]

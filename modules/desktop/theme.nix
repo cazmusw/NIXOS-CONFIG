@@ -1,4 +1,4 @@
-{ pkgs, ... }: {
+{ pkgs, mosaicDeclared, ... }: {
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [
   {
@@ -13,14 +13,10 @@
     };
   }
   ];
-  fonts.packages = with pkgs; [
-    dejavu_fonts
-    noto-fonts
-    noto-fonts-color-emoji
-    corefonts
+  fonts.packages = (map (k: mosaicDeclared.${k}) ((import ../../versions).roles.fonts or [])) ++ (with pkgs; [
     (runCommand "calibri" {} ''
       mkdir -p "$out/share/fonts/truetype"
       cp ${vista-fonts}/share/fonts/truetype/calibri*.ttf "$out/share/fonts/truetype/"
     '')
-  ];
+  ]);
 }

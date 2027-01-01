@@ -1,6 +1,8 @@
 """Inventory and staged updates for the Mosaic NixOS configuration."""
 
 import concurrent.futures
+from contextlib import nullcontext
+from threading import BoundedSemaphore
 from dataclasses import dataclass, replace
 import fcntl
 import hashlib
@@ -17,6 +19,11 @@ from urllib.request import Request, urlopen
 
 
 NIX = ("nix", "--extra-experimental-features", "nix-command flakes")
+READ_ONLY_NIX_OPTIONS = (
+    "--option", "accept-flake-config", "false",
+    "--option", "allow-import-from-derivation", "false",
+    "--option", "pure-eval", "true",
+)
 PIN_FILES = ("flake.nix", "flake.lock", "versions/updates.json")
 SETTINGS = "versions/updates.json"
 REPOSITORIES = {
@@ -53,9 +60,22 @@ class Release:
     build: str = ""
 
 
+_NIX_JOBS = BoundedSemaphore(2)
+
+
 def command(*args, timeout=180, cwd=None):
-    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
-                            check=False, cwd=cwd)
+    # Bound simultaneous Nix processes across windows, search, inventory and updates.
+    executable = args[3] if args[:3] == ("nice", "-n", "15") else args[0]
+    nix_command = executable in (NIX[0], "nix", "nix-store")
+    # Match the transaction runner: no inherited NIX_CONFIG, path overrides,
+    # credentials or other ambient settings from the GUI launcher.
+    env = {k: os.environ[k] for k in (
+        "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR",
+        "SSL_CERT_FILE", "NIX_SSL_CERT_FILE"
+    ) if k in os.environ} if nix_command else None
+    with (_NIX_JOBS if nix_command else nullcontext()):
+        result = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                                check=False, cwd=cwd, env=env, stdin=subprocess.DEVNULL)
     if result.returncode:
         raise RuntimeError(result.stderr.strip()[-1800:] or f"{args[0]} завершился с кодом {result.returncode}")
     return result.stdout
@@ -90,9 +110,8 @@ def config_directory(value):
 
 
 def catalog(root):
-    # Keep the actual path out of the flake reference, where spaces and # are special.
-    return json.loads(command(*NIX, "eval", "--no-update-lock-file", "--json",
-                              "path:.#mosaicUpdaterCatalog", cwd=root))
+    from apps_catalog import _eval
+    return _eval(root, "mosaicUpdaterCatalog")
 
 
 def package_parts(path):
@@ -228,16 +247,13 @@ def upstream(name):
 
 
 def stage(root, destination):
-    shutil.copytree(root, destination, ignore=shutil.ignore_patterns(
-        ".git", "result", "result-*", "__pycache__", "https:"),
-        symlinks=True)
-    for name in PIN_FILES:
-        if (destination / name).is_symlink():
-            raise ValueError(f"{name} должен быть обычным файлом")
+    from apps_catalog import source_snapshot
+    with source_snapshot(root) as clean:
+        shutil.copytree(clean, destination)
 
 
 def update_inputs(staged, *names):
-    command(*NIX, "flake", "update", "--flake", "path:.", *names, cwd=staged)
+    command(*NIX, *READ_ONLY_NIX_OPTIONS, "flake", "update", "--flake", "path:.", *names, cwd=staged)
 
 
 def compare_sources(root, rows):
@@ -327,7 +343,7 @@ def write_update(root, item, release):
             resolved = catalog(staged)
             if resolved[item.name]["version"] != item.latest:
                 raise RuntimeError("Последняя доступная версия изменилась. Повтори проверку.")
-            command(*NIX, "eval", "--no-update-lock-file", "--raw",
+            command(*NIX, *READ_ONLY_NIX_OPTIONS, "eval", "--no-update-lock-file", "--no-write-lock-file", "--raw",
                     "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
                     timeout=300, cwd=staged)
             if any((root / name).read_bytes() != content for name, content in original.items()):
@@ -384,9 +400,8 @@ def package_sources(root):
 
 
 def search_eval(root, args):
-    return json.loads(command("nice", "-n", "15", *NIX, "eval", "--json",
-                              "--no-update-lock-file", "path:.#mosaicPackageSearch",
-                              "--apply", "search: search { " + args + " }", cwd=root))
+    from apps_catalog import _eval
+    return _eval(root, "mosaicPackageSearch", "search: search { " + args + " }")
 
 
 def package_matches(root, query):
@@ -460,7 +475,7 @@ def write_package(root, package, remove=False):
             resolved = catalog(staged)
             if not remove and resolved.get(package.name, {}).get("version") != package.version:
                 raise RuntimeError("Конфигурация не выбрала предложенную версию.")
-            command("nice", "-n", "15", *NIX, "eval", "--no-update-lock-file", "--raw",
+            command("nice", "-n", "15", *NIX, *READ_ONLY_NIX_OPTIONS, "eval", "--no-update-lock-file", "--no-write-lock-file", "--raw",
                     "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
                     timeout=300, cwd=staged)
             package_sources(root)

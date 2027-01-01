@@ -1,5 +1,11 @@
-{ pkgs, ... }: {
+{ pkgs, mosaicDeclared, ... }: {
   programs.labwc.enable = true;
+  # This is the Labwc session, not a generic Sway/Hyprland session.
+  programs.labwc.package = let
+    data = import ../../versions;
+    key = builtins.head data.roles.compositor;
+  in if (data.packages.${key}.attribute or key) == "labwc" then mosaicDeclared.${key}
+     else throw "Selected compositor is incompatible with the installed Labwc session: ${key}";
   programs.uwsm = {
     enable = true;
     waylandCompositors.labwc = {

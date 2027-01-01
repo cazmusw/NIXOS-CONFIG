@@ -1,0 +1,80 @@
+name: Mosaic Applications · package and isolated VM
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mosaic-apps-package.yml"
+      - "tools/mosaic-updater/**"
+      - "settings/package-sources.json"
+      - "versions/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "tests/*apps*"
+      - "tests/*project*"
+      - "tests/mosaic-updater-vm.nix"
+      - "tests/run-installed-gtk.py"
+      - "tests/check-machine-profile.sh"
+      - "tests/check-application-composition.py"
+permissions:
+  contents: read
+concurrency:
+  group: mosaic-apps-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned Nix on the disposable runner
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --proto '=https' --retry 2 -o nix.tar.xz \
+            https://releases.nixos.org/nix/nix-2.28.5/nix-2.28.5-x86_64-linux.tar.xz
+          printf '%s  %s\n' 2b7e9fda8e17e2143c302a700908e86698c265b5862fc7e6b805942aceef6668 nix.tar.xz | sha256sum --check --strict
+          tar -xJf nix.tar.xz
+          test ! -e /nix || { echo "Pre-existing Nix installation: not replacing it."; exit 1; }
+          # Only the official, verified installer touches the stock runner; no project script runs via sudo.
+          sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" /nix
+          export NIX_CONFIG='build-users-group ='
+          sh nix-2.28.5-x86_64-linux/install --no-daemon --no-modify-profile --no-channel-add --yes
+          printf '%s\n' "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+          {
+            echo 'NIX_CONFIG<<NIX_OPTIONS'
+            echo 'build-users-group ='
+            echo 'experimental-features = nix-command flakes'
+            echo 'accept-flake-config = false'
+            echo 'NIX_OPTIONS'
+          } >> "$GITHUB_ENV"
+      - name: Build exact package and run the installed closure smoke
+        id: package
+        run: nix build --print-build-logs --no-link --no-update-lock-file .#mosaic-updater
+      - name: Launch Store executable as a regular user inside NixOS test VM
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: |
+          test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM unavailable on this runner. VM gate not verified."; exit 1; }
+          nix build --print-build-logs --no-link --no-update-lock-file .#checks.x86_64-linux.mosaic-updater-vm
+      - name: Evaluate pinned version regression checks
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          nix eval --offline --impure --json --expr 'import ./tests/versions.nix { flake = builtins.getFlake (toString ./.); }' | jq -e 'length > 0 and all(.[]; . == true)'
+      - name: Check profile fixtures and declarative package add/remove independently
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          bash tests/check-machine-profile.sh
+          python3 -B tests/check-application-composition.py
+      - name: Run existing and new Python tests, independently of VM outcome
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Lockfile and installer not modified during checks
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code HEAD -- flake.lock install.sh

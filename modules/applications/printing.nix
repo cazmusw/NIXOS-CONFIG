@@ -1,9 +1,6 @@
-{ pkgs, ... }: {
+{ pkgs, mosaicDeclared, ... }: {
   services.printing = {
     enable = true;
-    drivers = with pkgs; [
-      splix
-      samsung-unified-linux-driver
-    ];
+    drivers = map (key: mosaicDeclared.${key}) ((import ../../versions).roles.printers or []);
   };
 }

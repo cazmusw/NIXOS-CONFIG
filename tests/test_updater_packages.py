@@ -16,7 +16,9 @@ class PackageSearchTest(unittest.TestCase):
                      "versions/packages.nix"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("{}")
+            path.write_text(json.dumps({"version":7,"root":"root","nodes":{"root":{"inputs":{}}}})
+                            if name=="flake.lock" else "{}")
+        self.pins_before={name:(self.root/name).read_bytes() for name in backend.PIN_FILES}
         self.sources = self.root / backend.SOURCES
         cache = patch.dict("os.environ", XDG_CACHE_HOME=directory.name)
         cache.start()
@@ -60,7 +62,7 @@ class PackageSearchTest(unittest.TestCase):
             self.assertEqual(backend.package_sources(self.root), {"other":"stable"})
             self.assertEqual(command.call_count, 2)
             for name in backend.PIN_FILES:
-                self.assertEqual((self.root / name).read_text(), "{}")
+                self.assertEqual((self.root / name).read_bytes(), self.pins_before[name])
 
     def test_concurrent_edit_is_preserved(self):
         with (patch.object(backend, "catalog", side_effect=[

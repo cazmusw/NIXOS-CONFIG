@@ -1,54 +1,41 @@
-{ inputs, system }:
+{ inputs, system, versions ? import ../../versions }:
 let
-  lib = inputs.nixpkgs.lib;
-  load = src: import src { inherit system; config.allowUnfree = true; };
-  sets = {
-    stable = load inputs.nixpkgs;
-    unstable = load inputs.nixpkgs-unstable;
-  };
-  choices = builtins.fromJSON (builtins.readFile ../../settings/package-sources.json);
-  lookup = set: name: lib.attrByPath (lib.splitString "." name) null set;
-  version = set: name:
-    let
-      pkg = lookup set name;
-      result = builtins.tryEval (
-        if lib.isDerivation pkg && lib.meta.availableOn set.stdenv.hostPlatform pkg
-          && !(pkg.meta.broken or false) && builtins.isString (pkg.version or null)
-        then pkg.version else ""
-      );
-    in if result.success then result.value else "";
-  # Only force metadata for the matching page, never the entire package set.
-  names = prefix: set:
-    let
-      scope = if prefix == "" then set else lookup set prefix;
-      keys = builtins.tryEval (if builtins.isAttrs scope then builtins.attrNames scope else []);
-    in if keys.success then keys.value else [];
-  groups = builtins.concatLists (builtins.attrValues (import ../../settings/package-groups.nix));
-  configured = (import ../../versions).packages;
-  managed = name:
-    let cfg = configured.${name} or {};
-    in (builtins.hasAttr name configured && !(builtins.elem name groups))
-      || cfg ? expectedVersion || cfg ? attribute || cfg ? archiveHash || name == "chatgpt";
-  selected = builtins.mapAttrs (name: source:
-    let pkg = lookup sets.${source} name;
-    in if !(managed name) && lib.isDerivation pkg then pkg else throw "Unknown package: ${name}"
-  ) choices;
+  b=builtins; lib=inputs.nixpkgs.lib;
+  channels=import ../../versions/channels.nix {inherit inputs system;};
+  lookup = set: name: if b.isString name && b.match "[a-zA-Z0-9_+-]+([.][a-zA-Z0-9_+-]+)*" name != null
+    then lib.attrByPath (lib.splitString "." name) null set else throw "Invalid package attribute";
+  getSet = src: channels.sets.${src} or (throw "Unknown or non-nixpkgs source: ${src}");
+  inherit (versions) choices;
+  selected=b.mapAttrs (name: src: let set=getSet src; pkg=lookup set ((versions.packages.${name} or {}).attribute or name);
+    in if lib.isDerivation pkg && lib.meta.availableOn set.stdenv.hostPlatform pkg && !(pkg.meta.broken or false)
+      then pkg else throw "Unavailable selection ${src}.${name}") choices;
+  grouped = name: (versions.packages.${name} or {}) ? group;
+  summary = set: name: details: let pkg=lookup set name;
+      v= if !lib.isDerivation pkg then {available=false;reason="not-a-package";}
+         else if !(lib.meta.availableOn set.stdenv.hostPlatform pkg) then {available=false;reason="unsupported-platform";}
+         else if pkg.meta.broken or false then {available=false;reason="broken";}
+         else {available=true;reason=null;version=pkg.version or null;};
+      safe = x: fallback: let e=b.tryEval (b.deepSeq x x); in if e.success then e.value else fallback;
+      row=safe v {available=false;reason="evaluation-failed";};
+      license = l: if b.isString l then l else l.spdxId or l.shortName or null;
+      extra=lib.optionalAttrs (details && row.available) {
+        description=safe (pkg.meta.description or null) null;
+        license=safe (let ls=pkg.meta.license or []; in if b.isList ls then map license ls else license ls) null;
+        homepage=safe (pkg.meta.homepage or null) null;storePath=safe (b.unsafeDiscardStringContext pkg.outPath) null;
+        mainProgram=safe (pkg.meta.mainProgram or null) null;pname=safe (pkg.pname or null) null;
+      };
+    in {version=null;protected=versions.protected name;grouped=grouped name;} // row // extra;
+  names = prefix: set: let scope=if prefix == "" then set else lookup set prefix;
+    e=b.tryEval (if b.isAttrs scope then b.attrNames scope else []);in if e.success then e.value else [];
 in {
-  inherit choices selected;
-  search = { prefix ? "", packages ? null }:
-    if packages == null then names prefix sets.stable ++ names prefix sets.unstable
-    else builtins.listToAttrs (map (name:
-      let
-        stable = version sets.stable name;
-        unstable = version sets.unstable name;
-      in {
-        inherit name;
-        value = {
-          inherit stable unstable;
-          protected = managed name;
-          grouped = builtins.elem name groups;
-          preferred = if stable == "" || builtins.compareVersions unstable stable > 0
-            then "unstable" else "stable";
-        };
-      }) packages);
+  inherit choices selected channels;
+  search = {prefix ? "",packages ? null,source ? null,details ? false}:
+    if source != null && !b.hasAttr source channels.aliases then throw "Unknown or non-nixpkgs channel: ${source}" else
+    if packages == null then if source == null then names prefix channels.sets.stable ++ names prefix channels.sets.unstable else names prefix (getSet source)
+    else if !b.isList packages || b.length packages > 24 then throw "At most 24 package attributes per page" else
+    b.listToAttrs (map (name: {inherit name;value= if source != null then summary (getSet source) name details else
+      let stable=(summary channels.sets.stable name false).version or null; unstable=(summary channels.sets.unstable name false).version or null;
+      in {stable=if stable==null then "" else stable;unstable=if unstable==null then "" else unstable;
+        preferred=if unstable != null && (stable == null || b.compareVersions unstable stable > 0) then "unstable" else "stable";
+        protected=versions.protected name;grouped=grouped name;};}) packages);
 }
