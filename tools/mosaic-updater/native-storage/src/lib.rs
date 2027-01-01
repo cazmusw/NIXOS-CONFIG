@@ -340,3 +340,9 @@ mod tests {
         assert_eq!(&std::fs::read(path).unwrap()[..3], &[1, 2, 3]);
     }
 }
+
+pub mod project_files;
+
+pub mod snapshot;
+
+pub mod journal;

@@ -184,6 +184,8 @@ mod updates_imp {
         default_source: RefCell<String>,
         #[property(get, construct_only)]
         result_rows: RefCell<glib::StrV>,
+        #[property(get, construct_only)]
+        review_only_keys: RefCell<glib::StrV>,
     }
 
     #[glib::object_subclass]
@@ -319,6 +321,17 @@ fn populate_updates(page: &NativeUpdates) {
                 tr(en, "Предложенные изменения", "Proposed changes"),
                 changes,
             );
+            if page.review_only_keys().iter().any(|id| id.as_str() == name) {
+                card.append(&label(
+                    tr(
+                        en,
+                        "Только сравнение: эта сборка не применяет изменения flake.lock.",
+                        "Comparison only: this build cannot apply flake.lock updates.",
+                    ),
+                    Some("caption"),
+                ));
+                continue;
+            }
             let id = index as u32;
             card.append(&button(
                 page,

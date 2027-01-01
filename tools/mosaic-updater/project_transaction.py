@@ -49,7 +49,9 @@ def _audit_only(rel):
     return (rel in {".gitignore", ".github", ".github/workflows", ".github/workflows/mosaic-apps-package.yml",
                     "README.ru.md", "VERIFICATION.txt", "install.sh", "restart-mosaic.sh",
                     "hosts/nixos/prepare-profile.sh",
-                    "modules/compatibility/windows/README.md", "tests", "docs"}
+                    "modules/compatibility/windows/README.md",
+                    "modules/compatibility/windows-native/README.ru.md",
+                    "modules/compatibility/proton-launch-rs/README.md", "tests", "docs"}
             or rel.startswith(("tests/", "docs/")))
 
 

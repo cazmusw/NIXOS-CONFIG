@@ -7,7 +7,7 @@ import gi
 gi.require_version("Gtk","4.0")
 from gi.repository import Gio, GLib, Gtk
 import backend
-from .presentation import PAGES, DraftStore, channels
+from .presentation import PAGES, DraftStore, channels, navigation_layout
 from .widgets import actions, box, button, clear, label, name, theme, tr
 from .pages import Pages
 from .details import Details
@@ -60,18 +60,21 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         for key,ru,en,icon in PAGES:
             menu.append(tr(ru,en),"win."+key)
         self.menu.set_menu_model(menu); toolbar.append(self.menu)
-        self.title_label=label(self.get_title(),"section-title"); self.title_label.set_hexpand(True)
-        toolbar.append(self.title_label)
+        # GTK CSD or the window manager already supplies the window title.
+        toolbar.append(Gtk.Box(hexpand=True))
         self.queue_link=button("0",lambda:self.navigate("changes"))
         toolbar.append(self.queue_link)
         self.middle=Gtk.Box(hexpand=True,vexpand=True); self.frame.append(self.middle)
         self.sidebar=box(3); self.sidebar.add_css_class("rail")
-        self.side_scroll=Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.side_scroll=Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=220)
         self.side_scroll.set_child(self.sidebar); self.middle.append(self.side_scroll)
         for key,ru,en,icon in PAGES:
             b=button(tr(ru,en),lambda k=key:self.navigate(k),icon)
+            nav_label=b.get_child().get_last_child()
+            nav_label.set_wrap(False); nav_label.set_single_line_mode(True)
+            b.set_size_request(-1,42)
             b.set_halign(Gtk.Align.FILL); self.sidebar.append(b); self.nav[key]=b
-        self.scroll=Gtk.ScrolledWindow(hexpand=True,vexpand=True,hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroll=Gtk.ScrolledWindow(hexpand=True,vexpand=True,hscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
         self.content=box(12); self.content.set_margin_start(16); self.content.set_margin_end(16)
         self.content.set_margin_top(16); self.content.set_margin_bottom(16)
         self.scroll.set_child(self.content); self.middle.append(self.scroll)
@@ -85,11 +88,35 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         if surface:
             surface.connect("notify::width",lambda *_:self.responsive(surface.get_width()))
             self.responsive(surface.get_width())
+            # Re-measure after GTK has applied a changed font/DPI, even if the
+            # surface dimensions did not change.
+            settings=self.get_settings()
+            def font_changed(*_):
+                def refresh():
+                    if not self.disposed and self.get_surface():
+                        self.responsive(self.get_surface().get_width())
+                    return GLib.SOURCE_REMOVE
+                GLib.idle_add(refresh)
+            self._font_handlers=[(settings,settings.connect("notify::"+prop,font_changed))
+                                 for prop in ("gtk-font-name","gtk-xft-dpi") if settings.find_property(prop)]
 
     def responsive(self,width):
-        compact=width<760
+        # ScrolledWindow otherwise negotiates the children's *minimum*.
+        # Measure the actual translated labels including theme padding rather
+        # than guessing from character counts. Allow a non-overlay scrollbar.
+        _,natural,_,_=self.sidebar.measure(Gtk.Orientation.HORIZONTAL,-1)
+        scrollbar=self.side_scroll.get_vscrollbar()
+        bar=scrollbar.measure(Gtk.Orientation.HORIZONTAL,-1)[1] if scrollbar else 0
+        rail,compact=navigation_layout(width,natural+bar)
+        if self.side_scroll.get_min_content_width()!=rail:
+            self.side_scroll.set_min_content_width(rail)
         if self._layout==compact:return
+        focus=self.get_focus()
+        nav_focus=bool(focus and (focus is self.sidebar or focus.is_ancestor(self.sidebar)))
+        menu_focus=bool(focus and (focus is self.menu or focus.is_ancestor(self.menu)))
         self._layout=compact; self.side_scroll.set_visible(not compact); self.menu.set_visible(compact)
+        if compact and nav_focus:self.menu.grab_focus()
+        elif not compact and menu_focus:self.nav[self.route].grab_focus()
 
     def navigate(self,route):
         if route not in self.nav:return
@@ -223,6 +250,8 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
             self.ask(tr("Закрыть окно?","Close window?"),tr("Выбранные обновления нескольких файлов не сохраняются после закрытия. Обычный черновик останется.","Multi-file update selections are session-only. Your manifest draft will be retained."),close_anyway);return True
         if self.tx:self.tx.close();self.tx=None
         self.disposed=True; self.epoch+=1
+        for settings,handler in getattr(self,"_font_handlers",[]):settings.disconnect(handler)
+        self._font_handlers=[]
         if self.debounce:GLib.source_remove(self.debounce)
         self.pool.shutdown(wait=False,cancel_futures=True);self.worker.shutdown(wait=False,cancel_futures=True)
         return False

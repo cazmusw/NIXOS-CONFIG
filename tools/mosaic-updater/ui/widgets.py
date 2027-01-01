@@ -89,7 +89,8 @@ def theme(window,mode):
       color:{ink};background-image:none;background-color:{card};box-shadow:none;
       text-shadow:none;border-radius:4px;padding:4px 8px;min-height:28px;}}
     .mosaic-apps button:hover,.mosaic-apps .current {{background:{selected};}}
-    .mosaic-apps .current {{border-left:3px solid {accent};}}
+    .mosaic-apps .rail button {{border-left:3px solid transparent;}}
+    .mosaic-apps .rail button.current {{border-left-color:{accent};}}
     .mosaic-apps :focus-visible {{outline:3px solid {focus};outline-offset:-3px;}}
     .mosaic-apps flowboxchild {{padding:0;}}
     """

@@ -13,6 +13,13 @@ APP = Path(__file__).resolve().parents[1] / "tools/mosaic-updater"
 sys.path.insert(0,str(APP))
 
 class CLI(unittest.TestCase):
+    def test_navigation_breakpoint_preserves_content_budget_for_larger_fonts(self):
+        from ui.presentation import navigation_layout
+        self.assertEqual([navigation_layout(w, 200) for w in (640,759,760,761,990,1280)],
+                         [(220,True),(220,True),(220,False),(220,False),(220,False),(220,False)])
+        self.assertEqual(navigation_layout(780,260),(260,True))
+        self.assertEqual(navigation_layout(800,260),(260,False))
+
     def test_help_without_display_or_source_cwd(self):
         with tempfile.TemporaryDirectory() as d:
             p=subprocess.run([sys.executable,"-B",str(APP/"app.py"),"--help"],cwd=d,capture_output=True,text=True)
@@ -702,6 +709,90 @@ class Native(unittest.TestCase):
                         self.assertEqual({p:p.read_bytes() for p in compare_files},compare_files)
                 finally:
                     old_release.set();window.close()
+
+    def test_actual_navigation_allocations_across_breakpoint_keep_editor_state(self):
+        from gi.repository import Gio, GLib
+        from ui.presentation import PAGES
+        Gtk=self.Gtk
+        app=Gtk.Application(application_id="org.mosaic.Updater.LayoutTest",flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.register(None)
+        settings=Gtk.Settings.get_default(); original_font=settings.props.gtk_font_name
+        context=GLib.MainContext.default()
+        def until(predicate):
+            deadline=time.monotonic()+7
+            while time.monotonic()<deadline:
+                while context.pending():context.iteration(False)
+                if predicate(): return
+                time.sleep(.005)
+            self.assertTrue(predicate(),"GTK did not allocate the requested geometry")
+        def bounds(widget,parent):
+            ok,r=widget.compute_bounds(parent)
+            self.assertTrue(ok)
+            return r
+        def in_tree(w,parent):
+            return w is not None and (w==parent or w.is_ancestor(parent))
+        try:
+            for language in ("ru","en"):
+                with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"LANGUAGE":language,"XDG_STATE_HOME":str(Path(d)/"state")}):
+                    root=Path(d)/"work"; (root/"settings").mkdir(parents=True)
+                    (root/"flake.nix").write_text("{}")
+                    (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{"nixpkgs":"s"}},"s":{"locked":{}}},"root":"root"}')
+                    path=root/"settings/package-sources.json"
+                    raw=b'{"formatVersion":2,"applications":{}}';path.write_bytes(raw)
+                    window=self.window_class(app,root)
+                    # No window-manager shadow in the viewport figures. The normal
+                    # decorated entry point is exercised in the separate Store smoke.
+                    window.set_decorated(False);window.present()
+                    try:
+                        until(lambda:not window.loading)
+                        self.assertIsNotNone(window.model,window.last_status)
+                        window.mutate(lambda:window.model.add_package("fixture","stable","Group"))
+                        window.lookup_action("catalog").activate(None)
+                        search=window.search_entry;search.set_text("fixture")
+                        # Cancel the query; this test is for resize, not network I/O.
+                        if window.debounce: GLib.source_remove(window.debounce);window.debounce=0
+                        window.group_filter="Group"
+                        self.assertTrue(search.grab_focus())
+                        queue=window.model.plan().content
+                        for font in ("Sans 10","Sans 16"):
+                            settings.props.gtk_font_name=font
+                            for wi,hi in ((640,480),(759,600),(760,600),(761,600),(990,700),(1280,800)):
+                                window.set_default_size(wi,hi)
+                                until(lambda:window.get_width()==wi and window.get_height()==hi)
+                                if font=="Sans 10":
+                                    until(lambda:window.menu.get_visible()==(wi<760))
+                                if wi in (640,990,1280):
+                                    self.assertEqual(window.menu.get_visible(),wi==640)
+                                self.assertNotEqual(window.side_scroll.get_visible(),window.menu.get_visible())
+                                self.assertEqual(window.route,"catalog")
+                                self.assertIs(window.search_entry,search)
+                                self.assertTrue(in_tree(window.get_focus(),search))
+                                self.assertEqual(search.get_text(),"fixture")
+                                self.assertEqual(window.group_filter,"Group")
+                                self.assertEqual(window.model.plan().content,queue)
+                                if not window.side_scroll.get_visible():continue
+                                until(lambda:window.side_scroll.get_width()>=220)
+                                heights=[]
+                                for key,ru,en,_ in PAGES:
+                                    btn=window.nav[key]; caption=btn.get_child().get_last_child()
+                                    self.assertEqual(caption.get_text(),en if language=="en" else ru)
+                                    self.assertFalse(caption.get_wrap());self.assertEqual(caption.get_layout().get_line_count(),1)
+                                    self.assertLessEqual(caption.get_layout().get_pixel_size()[0],caption.get_width()+1)
+                                    r=bounds(btn,window.side_scroll);heights.append(round(r.get_height()))
+                                    if wi==990 and font=="Sans 10":
+                                        self.assertGreaterEqual(r.get_y(),0)
+                                        self.assertLessEqual(r.get_y()+r.get_height(),window.side_scroll.get_height()+1)
+                                self.assertEqual(len(set(heights)),1,(wi,hi,font,language,heights))
+                                if font=="Sans 10":self.assertTrue(40<=heights[0]<=44,heights)
+                                print("Mosaic nav actual",language,font,wi,hi,window.side_scroll.get_width(),heights[0])
+                        window.nav["catalog"].grab_focus()
+                        window.set_default_size(640,480)
+                        until(lambda:in_tree(window.get_focus(),window.menu))
+                        window.set_default_size(990,700)
+                        until(lambda:in_tree(window.get_focus(),window.nav["catalog"]))
+                        self.assertEqual(path.read_bytes(),raw)
+                    finally:window.close()
+        finally:settings.props.gtk_font_name=original_font
 
     def test_all_routes_and_keyboard_actions_keep_original(self):
         from ui.presentation import PAGES

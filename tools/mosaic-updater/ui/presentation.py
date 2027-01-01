@@ -23,6 +23,12 @@ PAGES = (
     ("history", "История", "History", "document-open-recent-symbolic"),
     ("settings", "Настройки", "Settings", "preferences-system-symbolic"),
 )
+def navigation_layout(width, measured_rail):
+    # The 760px design reserves 540px for page contents. A larger typeface
+    # expands the rail (and its breakpoint) instead of breaking menu labels.
+    rail=max(220,measured_rail)
+    return rail,width<rail+540
+
 STATES = {
     "queued_add": ("В очереди: добавление", "Queued: add"),
     "queued_remove": ("В очереди: удаление", "Queued: remove"),

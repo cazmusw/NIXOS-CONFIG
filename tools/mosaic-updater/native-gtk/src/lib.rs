@@ -147,24 +147,15 @@ fn populate(shell: &Shell) {
         },
     );
     let model = gtk::gio::Menu::new();
-    let title = named(
-        label(
-            if en {
-                "Mosaic Applications"
-            } else {
-                "Приложения Mosaic"
-            },
-            Some("section-title"),
-        ),
-        "title_label",
-    );
-    title.set_hexpand(true);
+    // Keep the sole application title in the native window decorations.
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
     let queue = named(gtk::Button::new(), "queue_link");
     queue.set_child(Some(&label("0", None)));
     accessible(&queue, "0");
     queue.set_action_name(Some("win.changes"));
     toolbar.append(&menu);
-    toolbar.append(&title);
+    toolbar.append(&spacer);
     toolbar.append(&queue);
     let middle = named(gtk::Box::new(gtk::Orientation::Horizontal, 0), "middle");
     middle.set_hexpand(true);
@@ -175,6 +166,7 @@ fn populate(shell: &Shell) {
     let sidescroll = named(
         gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .min_content_width(220)
             .child(&side)
             .build(),
         "side_scroll",
@@ -188,7 +180,13 @@ fn populate(shell: &Shell) {
         b.set_halign(gtk::Align::Fill);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.append(&gtk::Image::from_icon_name(r.icon));
-        row.append(&label(text, None));
+        let caption = gtk::Label::builder()
+            .label(text)
+            .xalign(0.0)
+            .single_line_mode(true)
+            .build();
+        row.append(&caption);
+        b.set_height_request(42);
         b.set_child(Some(&row));
         accessible(&b, text);
         b.set_action_name(Some(&action));
@@ -204,7 +202,7 @@ fn populate(shell: &Shell) {
         gtk::ScrolledWindow::builder()
             .hexpand(true)
             .vexpand(true)
-            .hscrollbar_policy(gtk::PolicyType::Never)
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
             .child(&content)
             .build(),
         "scroll",
@@ -251,4 +249,17 @@ mod tests {
             assert!(!r.ru.is_empty() && !r.en.is_empty() && r.icon.ends_with("-symbolic"));
         }
     }
+}
+
+// Pure Rust clients use the same GTK types and route set as the packaged UI.
+pub use changes_history::Events as HistoryEvents;
+pub use groups::Groups;
+pub use overview::Overview;
+pub use settings::NativeSettings;
+pub use sources_updates::{NativeSources, NativeUpdates};
+pub fn routes() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let en = english();
+    ROUTES
+        .iter()
+        .map(move |r| (r.key, if en { r.en } else { r.ru }))
 }

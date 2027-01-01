@@ -194,6 +194,22 @@ else: sys.exit(7)
         p.write_text("other revision")
         with self.assertRaises(txm.TransactionError): t.check()
 
+    def test_native_candidate_documentation_is_audited_not_exported(self):
+        docs = ("modules/compatibility/proton-launch-rs/README.md",
+                "modules/compatibility/windows-native/README.ru.md")
+        for name in docs:
+            path = self.root/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("local notes: not a build input")
+        for name in docs:
+            with self.subTest(name=name):
+                with txm.Transaction.prepare(self.root, self.candidate, digest(self.base)) as transaction:
+                    for doc in docs:
+                        self.assertFalse((transaction._tree/doc).exists())
+                    (self.root/name).write_text("changed notes")
+                    with self.assertRaises(txm.TransactionError): transaction.check()
+        self.assertFalse(self.log.exists())
+
     def test_never_write_application_state_inside_project(self):
         with mock.patch.dict(os.environ, {"XDG_STATE_HOME":str(self.root/"state")}):
             with self.assertRaises(txm.TransactionError): self.prepare()

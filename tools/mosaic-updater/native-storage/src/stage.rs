@@ -82,7 +82,7 @@ fn copy_attributes(src: &File, dest: &File) -> io::Result<()> {
     }
     Ok(())
 }
-fn verify_attributes(src: &File, dest: &File) -> io::Result<()> {
+pub(super) fn verify_attributes(src: &File, dest: &File) -> io::Result<()> {
     let source_names = names(src)?;
     if names(dest)? != source_names {
         return Err(err(libc::ESTALE));

@@ -37,6 +37,11 @@
     in {
       packages.${system} = let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; in nixpkgs.lib.optionalAttrs (versions.updater != null) {
         mosaic-updater = updater pkgs;
+        mosaic-updater-rust = (updater pkgs).standaloneCandidate;
+      } // {
+        # Optional migration candidates; the installed Windows/Proton wrappers stay unchanged.
+        mosaic-proton-launch = pkgs.callPackage ./modules/compatibility/proton-launch-rs {};
+        mosaic-windows-catalog = pkgs.callPackage ./modules/compatibility/windows-native {};
       } // (mkLocal pkgs);
       checks.${system} = nixpkgs.lib.optionalAttrs (versions.updater != null) {
         mosaic-updater-vm = let pkgs = import nixpkgs { inherit system; }; in

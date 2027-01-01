@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/mosaic-apps-package.yml"
       - "tools/mosaic-updater/**"
+      - "modules/compatibility/proton-launch-rs/**"
+      - "modules/compatibility/windows-native/**"
       - "settings/package-sources.json"
       - "versions/**"
       - "flake.nix"
@@ -55,6 +57,9 @@ jobs:
       - name: Build exact package and run the installed closure smoke
         id: package
         run: nix build --print-build-logs --no-link --no-update-lock-file .#mosaic-updater
+      - name: Build optional Rust candidates and run their package checks without installing on the host
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: nix build --print-build-logs --no-link --no-update-lock-file .#mosaic-updater-rust .#mosaic-proton-launch .#mosaic-windows-catalog
       - name: Launch Store executable as a regular user inside NixOS test VM
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |

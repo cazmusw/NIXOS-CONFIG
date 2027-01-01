@@ -31,7 +31,7 @@ def attach_shell(window, immutable_library):
         while child is not None:
             pending.append(child)
             child = child.get_next_sibling()
-    for key in ("menu","title_label","queue_link","middle","sidebar","side_scroll","scroll","content","status"):
+    for key in ("menu","queue_link","middle","sidebar","side_scroll","scroll","content","status"):
         setattr(window,key,refs[key])
     window.nav = {k:refs["nav-"+k] for k,*_ in PAGES}
     window.set_child(frame)
