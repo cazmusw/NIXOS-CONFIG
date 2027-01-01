@@ -136,13 +136,19 @@ def inventory_version():
                 paths.extend(elem.get("storePaths", []))
     except (RuntimeError, ValueError, subprocess.TimeoutExpired):
         pass
-    installed = {}
-    for path in paths:
-        parsed = package_parts(path)
-        if parsed:
-            name, version = parsed
-            if name not in installed or version_key(version) > version_key(installed[name]):
-                installed[name] = version
+    import native_runtime
+    if native_runtime.ENGINE is not None:
+        # Send only basenames of the already-read store outputs, in one batch.
+        installed = dict(native_runtime.evaluate(
+            "legacy_versions", paths=[Path(path).name for path in paths]))
+    else:
+        installed = {}
+        for path in paths:
+            parsed = package_parts(path)
+            if parsed:
+                name, version = parsed
+                if name not in installed or version_key(version) > version_key(installed[name]):
+                    installed[name] = version
     # Proton is a dependency of the wrapper, outside the profile's direct references.
     runner = Path("/run/current-system/sw/bin/mosaic-umu-run")
     if runner.is_file():
@@ -161,6 +167,17 @@ def items(configured, desktops):
             installed["mosaic-shell-tools"] = active["mosaic-shell-tools"]["version"]
     except (OSError, ValueError, KeyError):
         pass
+
+    import native_runtime
+    if native_runtime.ENGINE is not None:
+        # Preserve Python insertion order and never forward the rest of the project.
+        pairs = native_runtime.evaluate(
+            "legacy_items",
+            configured=[[name, value["title"], value["version"], value["source"]]
+                        for name, value in configured.items()
+                        if isinstance(value.get("version"), str)],
+            installed=list(installed.items()), desktops=list(desktops))
+        return {key: Item(**row) for key, row in pairs}
 
     rows = {name: Item(name, value["title"], installed.get(name, ""), value["version"],
                       source=value["source"]) for name, value in configured.items()

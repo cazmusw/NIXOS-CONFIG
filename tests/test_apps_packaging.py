@@ -11,6 +11,15 @@ APP = ROOT / "tools/mosaic-updater"
 DESKTOP = APP / "org.mosaic.Updater.desktop"
 
 class ApplicationsPackageTests(unittest.TestCase):
+    def test_new_rust_window_is_vm_gated_not_a_user_runtime_switch(self):
+        package=(APP/"package.nix").read_text()
+        vm=(ROOT/"tests/mosaic-updater-vm.nix").read_text()
+        self.assertIn("enableNativeWindow ? false", package)
+        self.assertIn("optionalString enableNativeWindow", package)
+        self.assertIn("override { enableNativeWindow = true; }", vm)
+        self.assertIn('smoke mosaicUpdater "stable"', vm)
+        self.assertIn('smoke candidate "native"', vm)
+
     def test_existing_desktop_id_launches_renamed_editor_without_terminal(self):
         ini = configparser.ConfigParser(interpolation=None)
         ini.read(DESKTOP)

@@ -39,6 +39,28 @@ class Previews(unittest.TestCase):
         self.runner=patch.object(up.backend,'update_inputs',side_effect=run)
         self.runner.start(); self.addCleanup(self.runner.stop)
 
+    def test_release_preview_and_queue_share_exact_unknown_numbers(self):
+        from decimal import Decimal
+        from project_model import ProjectModel
+        from ui.queued import Bundles
+        path=self.root/'settings/package-sources.json'
+        exact='1.123456789012345678901234567890123456789'
+        raw=json.dumps({**self.doc,'packages':{}}).encode().replace(b'"extra": 9',b'"extra": '+exact.encode())
+        self.assertIn(exact.encode(),raw)
+        path.write_bytes(raw)
+        release=up.backend.Release('4','https://download.jetbrains.com/idea/idea-4.tar.gz','a'*64,'4.0')
+        with patch.object(up.backend,'upstream',return_value=release):
+            item=self.obj.check_release('idea')
+        proposal=item['changes'][0]
+        self.assertIsInstance(proposal['before']['extra'],Decimal)
+        self.assertEqual(proposal['before']['extra'],Decimal(exact))
+        model=ProjectModel.open(self.root)
+        Bundles().apply_manifest(model,proposal)
+        self.assertEqual(model.document['editor']['version'],'4')
+        self.assertEqual(model.document['editor']['extra'],Decimal(exact))
+        self.assertIn(exact.encode(),model.plan().content)
+        self.assertEqual(path.read_bytes(),raw)
+
     def test_scoped_channel_shows_all_changed_outpaths_and_no_project_writes(self):
         baseline=(self.root/'flake.lock').read_bytes()
         def info(root):

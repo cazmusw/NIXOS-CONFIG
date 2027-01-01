@@ -1,7 +1,7 @@
 """Expanded recipe editing, explicitly opted in by the user."""
 from gi.repository import Gtk
 from project_validation import RECIPE_PATHS,TYPES
-from .typed_fields import FIELDS,COMMON,field_value,typed_values
+from .typed_fields import FIELDS,COMMON,field_values,typed_values
 from .widgets import box,button,clear,combo,entry,group,label,tr
 
 def recipe_editor(self,parent,key=None,rec=None):
@@ -18,8 +18,7 @@ def recipe_editor(self,parent,key=None,rec=None):
             form.append(label(tr("Неизвестный тип. Только чтение.","Unknown type. Read only.")));return
         form.append(label(tr("Результат сначала попадёт в очередь. Перед записью проверьте различия.","This form changes the queue only. Review the diff before saving."),"caption"))
         editors={}
-        for field in COMMON+FIELDS[kind]:
-            val=field_value(rec,field)
+        for field,val in field_values(rec,COMMON+FIELDS[kind]).items():
             if field in ("source","builderSource"):
                 editors[field]=combo(form,field,self.source_options,val or self.default_source)
             elif field=="recipe":

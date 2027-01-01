@@ -8,6 +8,7 @@ import re
 from threading import Lock
 
 import backend
+import native_runtime
 from apps_catalog import _eval, _eval_clean, context, _source, _projection, project_input, source_snapshot
 
 _REV = re.compile(r"[0-9a-f]{40}")
@@ -37,7 +38,13 @@ def _read(root,name):
     if name not in _ALLOWED:
         raise PreviewError("Неизвестный файл проекта.")
     raw=project_input(root,name)
-    doc=json.loads(raw,object_pairs_hook=_unique)
+    if name==backend.SOURCES:
+        # The producing preview and the consuming editor must see *the same*
+        # typed manifest. Unknown decimal extensions may not round-trip via float.
+        from project_storage import decode
+        doc=decode(raw)
+    else:
+        doc=json.loads(raw,object_pairs_hook=_unique)
     if not isinstance(doc,dict):
         raise PreviewError(f"Ожидался объект в {name}.")
     return doc,sha256(raw).hexdigest()
@@ -112,6 +119,8 @@ def _release_target(doc,name):
 
 
 def _affected(old,new):
+    if native_runtime.ENGINE is not None:
+        return native_runtime.evaluate("affected",old=old,new=new)
     keys=("storePath","desiredVersion","source","inSystemProfile")
     return [dict(key=name,before={k:old.get(name,{}).get(k) for k in keys},
                  after={k:new.get(name,{}).get(k) for k in keys})
@@ -183,13 +192,16 @@ class Updates:
             raise PreviewError("Некорректная версия релиза.")
         # Provider naming schemes differ. Report an unorderable change as such rather
         # than declaring a new suffix an upgrade (e.g. preview -> LTS).
-        version = re.compile(r"([A-Za-z-]*)([0-9]+(?:[.-][0-9]+)*)")
-        r,c=version.fullmatch(release.version),version.fullmatch(current)
-        status="same" if release.version==current else "changed"
-        if status!="same" and r and c and r[1]==c[1]:
-            latest_key=tuple(map(int,re.split(r"[.-]",r[2])))
-            current_key=tuple(map(int,re.split(r"[.-]",c[2])))
-            status="update" if latest_key>current_key else "downgrade" if latest_key<current_key else "changed"
+        if native_runtime.ENGINE is not None:
+            status=native_runtime.evaluate("release_status", current=current, latest=release.version)
+        else:
+            version = re.compile(r"([A-Za-z-]*)([0-9]+(?:[.-][0-9]+)*)")
+            r,c=version.fullmatch(release.version),version.fullmatch(current)
+            status="same" if release.version==current else "changed"
+            if status!="same" and r and c and r[1]==c[1]:
+                latest_key=tuple(map(int,re.split(r"[.-]",r[2])))
+                current_key=tuple(map(int,re.split(r"[.-]",c[2])))
+                status="update" if latest_key>current_key else "downgrade" if latest_key<current_key else "changed"
         changes=[]
         if status!="same":
             pin=backend.pin(name,release)

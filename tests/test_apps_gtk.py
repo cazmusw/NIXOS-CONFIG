@@ -46,6 +46,12 @@ class Native(unittest.TestCase):
             original=path.read_bytes()
             # Exercise the actual GTK main context; an unopened/project-error shell is not acceptance.
             window=self.window_class(app,root)
+            import native_runtime
+            if native_runtime.SHELL_LIBRARY:
+                from gi.repository import GObject
+                self.assertEqual(GObject.type_name(window.frame), "MosaicUpdaterNativeShell")
+                self.assertEqual({b.get_action_name() for b in window.nav.values()},
+                                 {"win."+k for k,*_ in PAGES})
             window.present()
             try:
                 context=GLib.MainContext.default()

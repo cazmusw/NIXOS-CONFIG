@@ -10,6 +10,7 @@ import re
 from threading import BoundedSemaphore, RLock
 
 import backend
+import native_runtime
 
 PAGE = 24
 FORMAT = 1
@@ -205,16 +206,19 @@ class Catalog:
             sig = self._identity()
             ctx = self._ctx(sig, ticket)
             sources = [selected] if selected is not None else sorted(ctx["channels"])
-            names = set()
-            for src in sources:
-                for n in self._fetch(sig, ctx, src, prefix=prefix, ticket=ticket):
-                    if (isinstance(n,str) and "." not in n and _ATTR.fullmatch(n)
-                            and term.casefold() in n.casefold()):
-                        names.add(n)
-            term = term.casefold()
-            ordered = sorted(names, key=lambda n: (n.casefold()!=term, not n.casefold().startswith(term),
-                                                   len(n),n.casefold(),n))
-            attrs = tuple((prefix+"." if prefix else "") + n for n in ordered[offset:offset+limit])
+            name_groups = [self._fetch(sig, ctx, src, prefix=prefix, ticket=ticket) for src in sources]
+            if native_runtime.ENGINE is not None:
+                page = native_runtime.evaluate("rank", prefix=prefix, term=term, offset=offset,
+                                               limit=limit, names=name_groups)
+                attrs, next_offset = tuple(page["attributes"]), page["next_offset"]
+            else:
+                names = {n for group in name_groups for n in group if isinstance(n,str)
+                         and "." not in n and _ATTR.fullmatch(n) and term.casefold() in n.casefold()}
+                term = term.casefold()
+                ordered = sorted(names, key=lambda n: (n.casefold()!=term, not n.casefold().startswith(term),
+                                                       len(n),n.casefold(),n))
+                attrs = tuple((prefix+"." if prefix else "") + n for n in ordered[offset:offset+limit])
+                next_offset = offset+limit if len(ordered)>offset+limit else None
             data = {s:self._fetch(sig,ctx,s,packages=attrs,ticket=ticket) for s in sources} if attrs else {}
             rows = []
             for n in attrs:
@@ -229,7 +233,7 @@ class Catalog:
             self._valid(ticket)
             if sig != self._identity():
                 raise _Stale()
-            return dict(rows=rows,next_offset=offset+limit if len(ordered)>offset+limit else None)
+            return dict(rows=rows,next_offset=next_offset)
         except _Stale:
             return None
 
@@ -281,8 +285,39 @@ def _projection(data):
     return records
 
 
+def _native_inventory_inputs(saved,draft):
+    # The editor owns lossless objects, including Decimal and unknown keys.
+    # Rust needs only display identifiers and one dirty bit per entry, never
+    # a copy of arbitrary future project metadata. Using the source tree's
+    # exact equality also preserves legacy bool/integer and Decimal semantics.
+    baseline,proposed=_entries(saved),_entries(draft)
+    changed=[(section,key) for section,key in baseline.keys()|proposed.keys()
+             if baseline.get((section,key),_UNSET)!=proposed.get((section,key),_UNSET) or
+             section=="packages" and baseline.get(("choices",key))!=proposed.get(("choices",key))]
+    def project(records):
+        doc={}
+        for (section,key),value in records.items():
+            short=({k:value[k] for k in ("source","attribute") if k in value}
+                   if isinstance(value,dict) else value)
+            if section in ("editor","shell"):
+                short["name"]=key
+                doc[section]=short
+            elif section=="appImages":
+                short["name"]=key
+                doc.setdefault(section,[]).append(short)
+            else:
+                doc.setdefault(section,{})[key]=short
+        return doc
+    return project(baseline),project(proposed),sorted(changed)
+
+
 def inventory_rows(saved,draft,desired,active,refs,desktops=(),profiles=(),module_refs=None):
     """Rows are keyed by section+key; titles/executable names are never authority."""
+    if native_runtime.ENGINE is not None:
+        saved,draft,changed=_native_inventory_inputs(saved,draft)
+        return native_runtime.evaluate("inventory", saved=saved, draft=draft, changed_entries=changed, desired=desired, active=active,
+            refs=sorted(refs) if refs is not None else None, desktops=list(desktops), profiles=list(profiles),
+            module_refs=sorted(module_refs) if module_refs is not None else None)
     baseline, proposed = _entries(saved), _entries(draft)
     resolved, live = _projection(desired), _projection(active)
     rows = []

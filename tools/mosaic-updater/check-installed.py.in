@@ -17,3 +17,55 @@ for name in ("package-sources.schema.json", "legacy-package-baseline.json", "leg
     expected = list if name in {"package-types.json", "transaction-inputs.json"} else dict
     assert isinstance(value, expected) and value, name
 assert any((app / "ui").rglob("*.py")), "missing UI modules"
+
+# A broken/missing native path in the installed package must not silently use Python.
+import native_runtime
+assert native_runtime.ENGINE and Path(native_runtime.ENGINE).is_absolute()
+assert native_runtime.evaluate("release_status",current="1.9",latest="1.10") == "update"
+assert native_runtime.evaluate("rank",prefix="",term="vlc",offset=0,limit=1,
+                               names=[["xvlc","vlc"]]) == {"attributes":["vlc"],"next_offset":1}
+
+variant = sys.argv[2]
+assert variant in ("native", "stable")
+if variant == "native":
+    assert native_runtime.SHELL_LIBRARY and Path(native_runtime.SHELL_LIBRARY).is_file()
+else:
+    assert native_runtime.SHELL_LIBRARY is None, "unstaged GUI must not replace the stable window"
+
+# These are production adapters from the installed tree, not direct calls to a
+# similarly named test implementation. None of the following edits a real project.
+from decimal import Decimal
+from tempfile import TemporaryDirectory
+from project_model import ProjectModel
+from ui.typed_fields import FIELDS, typed_values, field_value, field_values, paired_release
+from ui.queued import Bundles
+
+for recipe_kind in FIELDS:
+    assert typed_values(recipe_kind, {"group":" Тест ", "priority":" ২_৭ "}) == {"group":"Тест","priority":27}
+record={"release":{"version":"2.3"},"requires":["a","b"]}
+assert field_value(record,"release.version")=="2.3"
+assert list(field_values(record,("release.version","requires")).items())==[("release.version","2.3"),("requires","a, b")]
+opaque=Decimal("3.100000000000000000000000000000000000007")
+assert paired_release("packages",{"hash":opaque},{"version":"2"})["hash"] is opaque
+
+with TemporaryDirectory() as work:
+    root=Path(work)/"sample"
+    (root/"settings").mkdir(parents=True)
+    file=root/"settings/package-sources.json"
+    oldhash="a"*64; newhash="b"*64
+    raw=('{"formatVersion":1,"packages":{},"editor":{"version":"1","sha256":"'
+         +oldhash+'","future":3.100000000000000000000000000000000000007}}').encode()
+    file.write_bytes(raw)
+    model=ProjectModel.open(root)
+    before=model.document["editor"]
+    proposal={"path":["editor"],"baseline_sha256":model.plan().baseline_sha256,
+              "before":before,"after":{**before,"version":"2","sha256":newhash}}
+    Bundles().apply_manifest(model,proposal)
+    assert model.document["editor"]=={**before,"version":"2","sha256":newhash}
+    assert model.document["editor"]["future"]==opaque and file.read_bytes()==raw
+
+versions=native_runtime.evaluate("legacy_versions",paths=["hash-player-1.2-bin","hash-player-1.10-out"])
+assert versions==[["player","1.10"]]
+items=native_runtime.evaluate("legacy_items",configured=[["player","Player","1.10","stable"]],
+                              installed=versions,desktops=[["player-app","Player GUI","player","player","1.10"]])
+assert len(items)==1 and items[0][0]=="player" and items[0][1]["title"]=="Player GUI" and items[0][1]["installed"]=="1.10"

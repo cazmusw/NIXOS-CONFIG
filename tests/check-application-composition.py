@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import tarfile
 import subprocess
+import sys
 import tempfile
 
 def main():
@@ -45,6 +46,19 @@ def main():
             if apply:
                 cmd += ["--apply", apply]
             return json.loads(subprocess.check_output(cmd))
+        # Eval the exact same restricted snapshot the editor evaluates. A package
+        # can work on a Git checkout and still contain a broken ../tests/ input
+        # after audit-only or private files are deliberately left out.
+        sys.path.insert(0, str(stage / "tools/mosaic-updater"))
+        from project_transaction import source_snapshot
+        with source_snapshot(stage) as clean:
+            assert not (clean / "tests").exists()
+            for expression in ("p: p.drvPath", "p: (p.override { enableNativeWindow = true; }).drvPath"):
+                result=subprocess.check_output([args.nix, "eval", "--offline", "--raw",
+                    "--no-update-lock-file", "--no-write-lock-file",
+                    "path:" + str(clean) + "#mosaic-updater", "--apply", expression], text=True)
+                assert result.startswith("/nix/store/") and result.endswith("-mosaic-updater-0.3.0.drv"), result
+        print("PASS: stable and candidate updater evaluate in the actual privacy-filtered project snapshot")
         def paths():
             return evaluate("nixosConfigurations.nixos.config.environment.systemPackages",
                             "xs: map (p: p.outPath) xs")

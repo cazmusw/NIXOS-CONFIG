@@ -11,7 +11,14 @@ suite = unittest.defaultTestLoader.loadTestsFromTestCase(test_class)
 result = unittest.TextTestRunner(verbosity=2).run(suite)
 if not result.testsRun or not result.wasSuccessful() or result.skipped:
     raise SystemExit("Required display-backed GTK interaction did not pass")
-for name in ("ui", "ui.window", "project_model", "apps_catalog"):
+import native_runtime
+variant = sys.argv[3]
+if variant not in ("native", "stable") or not native_runtime.ENGINE:
+    raise SystemExit("VM did not load the installed Rust engine")
+if bool(native_runtime.SHELL_LIBRARY) != (variant == "native"):
+    raise SystemExit("VM did not exercise the requested GUI variant")
+for name in ("ui", "ui.window", "native_runtime", "project_model", "apps_catalog") + (
+        ("ui.native_shell",) if variant == "native" else ()):
     mod = sys.modules.get(name)
     if not mod or not Path(mod.__file__).resolve().is_relative_to(app):
         raise SystemExit(f"VM probe did not exercise packaged {name}")

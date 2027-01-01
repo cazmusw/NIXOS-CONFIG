@@ -352,6 +352,26 @@ class ProjectTests(unittest.TestCase):
                 self.assertTrue(self.open(doc).plan().errors)
 
 
+    def test_frozen_release_address_matches_recipe_storage_even_for_noop(self):
+        from ui.queued import Bundles
+        records={"nested":{"type":"github","repo":"o/r","release":{"version":"1","hash":"a"*64}},
+                 "top":{"type":"fetchzip","expectedVersion":"1","archiveHash":"a"*64,
+                        "release":{"future":"untouched"}}}
+        model=self.open({"packages":records}); original=self.path.read_bytes()
+        for key,req_suffix,valid in (("nested",("release",),True),("top",(),True),
+                                     ("nested",(),False),("top",("release",),False)):
+            with self.subTest(key=key,suffix=req_suffix):
+                old=records[key]["release"] if req_suffix else records[key]
+                proposal={"path":["packages",key,*req_suffix],"baseline_sha256":model.plan().baseline_sha256,
+                          "before":old,"after":old}
+                if valid:
+                    Bundles().apply_manifest(model,proposal)
+                else:
+                    with self.assertRaisesRegex(ValueError,"путь|path"):
+                        Bundles().apply_manifest(model,proposal)
+                self.assertFalse(model.plan().changes)
+                self.assertEqual(self.path.read_bytes(),original)
+
     def test_release_updates_matching_expected_pin_in_same_undoable_change(self):
         old={"source":"stable","group":"x","type":"appimage","expectedVersion":"1",
              "release":{"version":"1","url":"https://example.test/1","hash":"a"*64}}

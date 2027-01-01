@@ -400,47 +400,64 @@ class ProjectModel:
     def set_release_fields(self,section,key,values):
         if not isinstance(values,dict) or not values: raise ModelError("Нужен набор полей")
         d=self._begin()
-        if section=="packages":
-            rec=self._pkg(d,key)
-            typ=rec.get("type","nixpkgs")
-            if typ in ("fetchzip","tarball"):
-                accepted={"expectedVersion","archiveHash"}
-            elif typ in ("appimage","archive","github","sourceOverride","binaryRecipe"):
-                rec=rec.get("release")
-                accepted={"version","hash","url","buildNumber","src"}
-            else:
-                raise ModelError("Для этого типа нет отдельного релиза")
-        elif section in RELEASE:
-            accepted=RELEASE[section]
-            if section=="appImages":
+        import native_runtime
+        from project_release import package_release_suffix
+        if native_runtime.ENGINE is not None:
+            from project_release import plan_release
+            parent=self._pkg(d,key) if section=="packages" else None
+            if parent is not None:
+                rec=parent if package_release_suffix(parent)==() else parent.get("release")
+            elif section=="appImages":
                 idx=_index(d.get(section))
                 rec=idx.get(key) if idx is not None else None
             else:
                 rec=d.get(section)
+            sync=plan_release(section,parent.get("type","nixpkgs") if parent is not None else "",
+                              rec,values,parent,_eq,ABSENT)
+            if sync: parent["expectedVersion"]=deepcopy(values["version"])
         else:
-            raise ModelError("Раздел только для чтения")
-        if not isinstance(rec,dict) or set(values)-accepted:
-            raise ModelError("Неизвестная запись или поле источника")
-        changed={k for k,v in values.items() if not _eq(v,rec.get(k,ABSENT))}
-        if section=="shell" and changed & {"rev","narHash","repo","ref"} and not {"rev","narHash"} <= values.keys():
-            raise ModelError("Для закрепления оболочки укажите полную ревизию и narHash вместе")
-        if changed & {"version","expectedVersion","url","archiveHash","hash","sha256","buildNumber","src"}:
-            needed=set()
-            if section in ("appImages","editor") and "sha256" in rec:
-                needed={"version","sha256"} | ({"buildNumber"} if "buildNumber" in rec else set())
-            elif section=="packages":
-                needed=({"expectedVersion","archiveHash"} if "archiveHash" in accepted else
-                        {"version","src"} if "src" in rec else {"version","hash"})
-                if "url" in rec: needed.add("url")
-                if "buildNumber" in rec: needed.add("buildNumber")
-            if needed - values.keys():
-                raise ModelError("Связанные поля релиза нужны вместе: "+", ".join(sorted(needed)))
-        if section=="packages" and "version" in changed:
-            parent=d["packages"][key]
-            if "expectedVersion" in parent:
-                if parent["expectedVersion"]!=rec.get("version"):
-                    raise ModelError("Существующее закрепление отличается от релиза. Сначала согласуйте expectedVersion.")
-                parent["expectedVersion"]=values["version"]
+            # Standalone unbuilt source tree; no fallback from an installed engine error.
+            if section=="packages":
+                rec=self._pkg(d,key)
+                suffix=package_release_suffix(rec)
+                if suffix==():
+                    accepted={"expectedVersion","archiveHash"}
+                elif suffix==("release",):
+                    rec=rec.get("release")
+                    accepted={"version","hash","url","buildNumber","src"}
+                else:
+                    raise ModelError("Для этого типа нет отдельного релиза")
+            elif section in RELEASE:
+                accepted=RELEASE[section]
+                if section=="appImages":
+                    idx=_index(d.get(section))
+                    rec=idx.get(key) if idx is not None else None
+                else:
+                    rec=d.get(section)
+            else:
+                raise ModelError("Раздел только для чтения")
+            if not isinstance(rec,dict) or set(values)-accepted:
+                raise ModelError("Неизвестная запись или поле источника")
+            changed={k for k,v in values.items() if not _eq(v,rec.get(k,ABSENT))}
+            if section=="shell" and changed & {"rev","narHash","repo","ref"} and not {"rev","narHash"} <= values.keys():
+                raise ModelError("Для закрепления оболочки укажите полную ревизию и narHash вместе")
+            if changed & {"version","expectedVersion","url","archiveHash","hash","sha256","buildNumber","src"}:
+                needed=set()
+                if section in ("appImages","editor") and "sha256" in rec:
+                    needed={"version","sha256"} | ({"buildNumber"} if "buildNumber" in rec else set())
+                elif section=="packages":
+                    needed=({"expectedVersion","archiveHash"} if "archiveHash" in accepted else
+                            {"version","src"} if "src" in rec else {"version","hash"})
+                    if "url" in rec: needed.add("url")
+                    if "buildNumber" in rec: needed.add("buildNumber")
+                if needed - values.keys():
+                    raise ModelError("Связанные поля релиза нужны вместе: "+", ".join(sorted(needed)))
+            if section=="packages" and "version" in changed:
+                parent=d["packages"][key]
+                if "expectedVersion" in parent:
+                    if parent["expectedVersion"]!=rec.get("version"):
+                        raise ModelError("Существующее закрепление отличается от релиза. Сначала согласуйте expectedVersion.")
+                    parent["expectedVersion"]=values["version"]
         for k,v in values.items():
             if k=="src":
                 if not isinstance(v,dict) or set(v)!={"url","hash"}:

@@ -33,6 +33,24 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         self.last_error=""; self.draft_store=None; self.saved_draft=None; self.theme_mode="system"
         self._frag=None; self._layout=None; self.last_status=""
 
+        for key,*_ in PAGES:
+            self.action(key,lambda k=key:self.navigate(k))
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_shell import attach_shell
+            attach_shell(self,native_runtime.SHELL_LIBRARY)
+        else:
+            self.build_source_shell()
+        self.action("search",self.search_focus)
+        app.set_accels_for_action("win.search",["<Primary>f"])
+        app.set_accels_for_action("win.changes",["<Primary>Return"])
+        app.set_accels_for_action("win.overview",["<Alt>Home"])
+        theme(self,self.theme_mode)
+        self.connect("realize",self.realized); self.connect("close-request",self.closing)
+        self.navigate("overview"); self.open_project(directory)
+
+    def build_source_shell(self):
+        """Stable window, retained until the Rust widget passes the packaged GUI gates."""
         self.frame=box(0); self.set_child(self.frame)
         toolbar=Gtk.Box(spacing=8); toolbar.add_css_class("chrome"); self.frame.append(toolbar)
         self.menu=Gtk.MenuButton(icon_name="open-menu-symbolic")
@@ -40,7 +58,6 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         menu=Gio.Menu()
         self.nav={}
         for key,ru,en,icon in PAGES:
-            self.action(key,lambda k=key:self.navigate(k))
             menu.append(tr(ru,en),"win."+key)
         self.menu.set_menu_model(menu); toolbar.append(self.menu)
         self.title_label=label(self.get_title(),"section-title"); self.title_label.set_hexpand(True)
@@ -59,13 +76,6 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         self.content.set_margin_top(16); self.content.set_margin_bottom(16)
         self.scroll.set_child(self.content); self.middle.append(self.scroll)
         self.status=label("","caption"); self.status.add_css_class("chrome"); self.frame.append(self.status)
-        self.action("search",self.search_focus)
-        app.set_accels_for_action("win.search",["<Primary>f"])
-        app.set_accels_for_action("win.changes",["<Primary>Return"])
-        app.set_accels_for_action("win.overview",["<Alt>Home"])
-        theme(self,self.theme_mode)
-        self.connect("realize",self.realized); self.connect("close-request",self.closing)
-        self.navigate("overview"); self.open_project(directory)
 
     def action(self,key,fn):
         a=Gio.SimpleAction.new(key,None); a.connect("activate",lambda *_:fn()); self.add_action(a)
