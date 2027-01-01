@@ -1,6 +1,13 @@
 { lib, pkgs, ... }:
 let
   wine = pkgs.wineWow64Packages.stable;
+  staging = pkgs.wineWow64Packages.staging;
+  wineland = pkgs.callPackage ./windows/wineland.nix { };
+  backend = pkgs.runCommand "mosaic-windows-runtime" {} ''
+    mkdir -p "$out/windows"
+    cp ${./proton-launch.py} "$out/proton-launch.py"
+    cp ${./windows}/*.py "$out/windows/"
+  '';
   wineDesktopLauncher = pkgs.writeShellScriptBin "wine" ''
     if [ -n "''${GIO_LAUNCHED_DESKTOP_FILE:-}" ]; then
       # Some Windows applications require valid stdout and stderr handles.
@@ -26,17 +33,23 @@ let
     # Select Anthropic's signed Squirrel package with WinVerifyTrust still enabled.
     exec ${wine}/bin/wine "$1" --exe
   '';
-in
-{
-  environment.systemPackages = [
-    wine
-    (lib.hiPrio wineDesktopLauncher)
-    (pkgs.writeShellScriptBin "mosaic-umu-run" ''
-      exec ${pkgs.python3}/bin/python3 ${./proton-launch.py} \
+  launcher = pkgs.writeShellScriptBin "mosaic-umu-run" ''
+      exec ${pkgs.python3}/bin/python3 ${backend}/proton-launch.py --managed \
+        --wineland ${wineland} --wine-staging ${staging}/bin/wine \
         --wine ${wine}/bin/wine --claude-installer ${claudeInstaller} \
         ${pkgs.util-linux}/bin/setpriv ${pkgs.umu-launcher}/bin/umu-run \
         ${pkgs.proton-ge-bin.steamcompattool} \
         ${pkgs.systemd}/bin/systemd-run ${pkgs.systemd}/bin/systemctl "$@"
+    '';
+in
+{
+  imports = [ ./windows/associations.nix ];
+  environment.systemPackages = [
+    wine
+    (lib.hiPrio wineDesktopLauncher)
+    launcher
+    (pkgs.writeShellScriptBin "mosaic-windows-service-v1" ''
+      exec ${launcher}/bin/mosaic-umu-run "$@"
     '')
   ];
 }

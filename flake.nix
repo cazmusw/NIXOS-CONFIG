@@ -72,6 +72,11 @@
 
           basalt = { title = "Basalt"; version = inputs.self.packages.${system}.basalt.version; source = "jesdga95/basalt"; };
           labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
+          "proton-wineland" = {
+            title = "Proton Wineland";
+            version = (import ./versions/windows-runners.nix).wineland.version;
+            source = "upstream";
+          };
           "proton-ge-bin" = {
             title = "GE-Proton";
             version = pkgs.proton-ge-bin.version;
