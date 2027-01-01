@@ -1225,19 +1225,156 @@ mod tests {
     fn card(_: &Path, key: &str, src: &str) -> Result<Value, String> {
         Ok(serde_json::json!({"attribute":key,"source":src,"available":true}))
     }
-    fn spin(mut f: impl FnMut() -> bool) {
+    fn wait_for_gui(mut f: impl FnMut() -> bool) -> bool {
         let t = Instant::now();
         let c = glib::MainContext::default();
         while t.elapsed() < Duration::from_secs(8) {
-            while c.pending() {
+            while c.pending() && t.elapsed() < Duration::from_secs(8) {
                 c.iteration(false);
             }
             if f() {
-                return;
+                return true;
             }
             std::thread::sleep(Duration::from_millis(5))
         }
-        panic!("Timed out waiting for GUI state")
+        false
+    }
+    fn spin(f: impl FnMut() -> bool) {
+        assert!(wait_for_gui(f), "Timed out waiting for GUI state");
+    }
+
+    fn exact_image_node(
+        image: &gtk::gdk::Paintable,
+        intrinsic: (i32, i32),
+        requested: (i32, i32),
+    ) -> Option<gtk::gsk::RenderNode> {
+        if (image.intrinsic_width(), image.intrinsic_height()) != intrinsic
+            || intrinsic.0 <= 0
+            || intrinsic.1 <= 0
+        {
+            return None;
+        }
+        // GtkSnapshot is a non-widget GObject. This constructor also allows
+        // the actual GdkPaintable regression below to run without a display.
+        let snapshot: gtk::Snapshot = glib::Object::new();
+        image.snapshot(&snapshot, f64::from(requested.0), f64::from(requested.1));
+        snapshot
+            .to_node()
+            .filter(|n| n.bounds().width() > 0. && n.bounds().height() > 0.)
+    }
+
+    fn fresh_window_frame(
+        window: &gtk::ApplicationWindow,
+        width: i32,
+        height: i32,
+        case: &str,
+    ) -> gtk::gsk::RenderNode {
+        let allocation = || (window.width(), window.height());
+        let mapped = || {
+            window.is_realized()
+                && window.is_mapped()
+                && window.surface().is_some_and(|s| s.is_mapped())
+        };
+        // A missing node by itself is not evidence that the window unmapped.
+        // Fail explicitly on the actual lifecycle state, not on that guess.
+        assert!(mapped() && window.renderer().is_some() && allocation()==(width,height),
+            "Mosaic frame start {case}: mapped={} realized={} surface_mapped={} renderer={} allocation={:?}",
+            window.is_mapped(),window.is_realized(),window.surface().is_some_and(|s|s.is_mapped()),
+            window.renderer().is_some(),allocation());
+        let clock = window
+            .frame_clock()
+            .expect("mapped window has no frame clock");
+        let initial_frame = clock.frame_counter();
+        let observer = gtk::WidgetPaintable::new(Some(window));
+        let initial = observer.current_image();
+        let paints = Rc::new(Cell::new(0u32));
+        let contents = Rc::new(Cell::new(0u32));
+        let unmapped = Rc::new(Cell::new(false));
+        let p = paints.clone();
+        let paint_id = clock.connect_after_paint(move |_| p.set(p.get().saturating_add(1)));
+        let c = contents.clone();
+        let contents_id =
+            observer.connect_invalidate_contents(move |_| c.set(c.get().saturating_add(1)));
+        let u = unmapped.clone();
+        let unmap_id = window.connect_unmap(move |_| u.set(true));
+
+        // GTK 4.22.5 clears the cached render_node on queue_draw. The
+        // WidgetPaintable may then expose an EMPTY image with correct size
+        // until a real draw and its pending high-priority-idle update.
+        // Request one frame; retain the observer across that lifecycle.
+        window.queue_draw();
+        let mut matched = None;
+        let ready = wait_for_gui(|| {
+            if unmapped.get() || !mapped() {
+                unmapped.set(true);
+                return true;
+            }
+            if allocation() != (width, height)
+                || window.renderer().is_none()
+                || paints.get() == 0
+                || contents.get() == 0
+            {
+                return false;
+            }
+            let current = observer.current_image();
+            if current == initial {
+                return false;
+            }
+            // GTK computes paintable intrinsic size from the border-box
+            // compute_bounds(widget,widget), not necessarily the content box.
+            let Some(b) = window.compute_bounds(window) else {
+                return false;
+            };
+            let intrinsic = (b.width().ceil() as i32, b.height().ceil() as i32);
+            matched =
+                exact_image_node(&current, intrinsic, (width, height)).map(|n| (n, intrinsic));
+            matched.is_some()
+        });
+        window.disconnect(unmap_id);
+        observer.disconnect(contents_id);
+        clock.disconnect(paint_id);
+        let current = observer.current_image();
+        let bounds = window
+            .compute_bounds(window)
+            .map(|b| (b.width().ceil() as i32, b.height().ceil() as i32));
+        eprintln!("Mosaic native frame {case}: ready={} mapped={} realized={} surface_mapped={} renderer={} unmapped_during_wait={} allocation={:?} border={:?} intrinsic=({},{}) frame={}→{} after-paint={} invalidate-contents={} fresh_image={} node={}",
+            ready,mapped(),window.is_realized(),window.surface().is_some_and(|s|s.is_mapped()),window.renderer().is_some(),
+            unmapped.get(),allocation(),bounds,current.intrinsic_width(),current.intrinsic_height(),initial_frame,clock.frame_counter(),paints.get(),contents.get(),current!=initial,matched.is_some());
+        assert!(ready && !unmapped.get() && mapped() && allocation()==(width,height)
+                && window.renderer().is_some() && matched.as_ref().is_some_and(|(_,size)|Some(*size)==bounds),
+            "Mosaic native frame {case} did not produce a fresh, mapped, exact-sized nonempty snapshot within the existing GUI deadline");
+        matched.expect("verified render node").0
+    }
+
+    #[test]
+    fn exact_image_node_rejects_empty_sized_paintable_and_wrong_bounds() {
+        use gtk::glib::translate::{from_glib_full, IntoGlib, ToGlibPtr};
+        let (w, h) = (640, 480);
+        // Both are documented GDK C constructors that do not access a display.
+        // Exercise their actual Paintable snapshot semantics headlessly; the
+        // Rust convenience constructors require GTK main-thread initialization.
+        let empty: gtk::gdk::Paintable =
+            unsafe { from_glib_full(gtk::gdk::ffi::gdk_paintable_new_empty(w, h)) };
+        assert_eq!((empty.intrinsic_width(), empty.intrinsic_height()), (w, h));
+        assert!(exact_image_node(&empty, (w, h), (w, h)).is_none());
+        let bytes = glib::Bytes::from_owned(vec![255u8; (w * h * 4) as usize]);
+        let texture: gtk::gdk::MemoryTexture = unsafe {
+            from_glib_full(gtk::gdk::ffi::gdk_memory_texture_new(
+                w,
+                h,
+                gtk::gdk::MemoryFormat::R8g8b8a8.into_glib(),
+                bytes.to_glib_none().0,
+                (w * 4) as usize,
+            ))
+        };
+        let image: gtk::gdk::Paintable = texture.upcast();
+        let node =
+            exact_image_node(&image, (w, h), (w, h)).expect("real texture paintable has a node");
+        assert_eq!(
+            (node.bounds().width(), node.bounds().height()),
+            (w as f32, h as f32)
+        );
+        assert!(exact_image_node(&image, (w + 1, h), (w, h)).is_none());
     }
     #[test]
     fn standalone_application_css_parses_without_diagnostics() {
@@ -1314,6 +1451,15 @@ mod tests {
         group.set_selected(2);
         assert_eq!(w.data.borrow().group_filter.as_deref(), Some("Tools"));
         let queue_before = w.queue.label().unwrap();
+        let queue_content = w
+            .data
+            .borrow()
+            .loaded
+            .as_ref()
+            .unwrap()
+            .project
+            .content()
+            .unwrap();
         let settings = gtk::Settings::default().unwrap();
         let original = settings.gtk_font_name();
         assert!(entry.grab_focus());
@@ -1334,16 +1480,6 @@ mod tests {
                         && w.menu.is_visible() == (width < w.side.min_content_width() + 540)
                         && (font != "Sans 10" || w.side.min_content_width() == 220)
                 });
-                assert_eq!(w.data.borrow().route, "catalog");
-                assert_eq!(entry.text(), "fixture");
-                assert!(
-                    gtk::prelude::GtkWindowExt::focus(&w.window).is_some_and(|f| f
-                        == entry.clone().upcast::<gtk::Widget>()
-                        || f.is_ancestor(&entry))
-                );
-                assert_eq!(group.selected(), 2);
-                assert_eq!(w.queue.label().as_ref(), Some(&queue_before));
-                assert!(w.dirty());
                 if !w.menu.is_visible() {
                     let rail = w.side.min_content_width();
                     let measured = w.side.measure(gtk::Orientation::Horizontal, -1).0;
@@ -1351,29 +1487,78 @@ mod tests {
                     assert!(rail >= 220);
                     assert!(measured >= rail);
                     spin(|| w.side.width() >= rail);
-                    assert!(w.side.width() >= 220);
-                    for (key, _) in routes() {
-                        let btn = find::<gtk::Button>(&w.shell, &format!("nav-{key}")).unwrap();
-                        let cap = btn
-                            .child()
-                            .unwrap()
-                            .last_child()
-                            .unwrap()
-                            .downcast::<gtk::Label>()
-                            .unwrap();
-                        assert!(!cap.wraps());
-                        assert_eq!(cap.layout().line_count(), 1);
-                        assert!(cap.layout().pixel_size().0 <= cap.width() + 1);
-                    }
                 }
+                let assert_state = || {
+                    assert!(w.window.is_mapped());
+                    assert_eq!((w.window.width(), w.window.height()), (width, height));
+                    assert_eq!(settings.gtk_font_name().as_deref(), Some(font));
+                    assert_eq!(
+                        w.menu.is_visible(),
+                        width < w.side.min_content_width() + 540
+                    );
+                    assert!(font != "Sans 10" || w.side.min_content_width() == 220);
+                    assert_eq!(w.data.borrow().route, "catalog");
+                    assert_eq!(entry.text(), "fixture");
+                    assert!(
+                        gtk::prelude::GtkWindowExt::focus(&w.window)
+                            .is_some_and(|f| f == entry.clone().upcast::<gtk::Widget>()
+                                || f.is_ancestor(&entry))
+                    );
+                    assert_eq!(group.selected(), 2);
+                    assert_eq!(w.data.borrow().group_filter.as_deref(), Some("Tools"));
+                    assert_eq!(
+                        w.data
+                            .borrow()
+                            .loaded
+                            .as_ref()
+                            .unwrap()
+                            .project
+                            .content()
+                            .unwrap(),
+                        queue_content
+                    );
+                    assert_ne!(w.side.is_visible(), w.menu.is_visible());
+                    assert_eq!(w.queue.label().as_ref(), Some(&queue_before));
+                    assert!(w.dirty());
+                    if !w.menu.is_visible() {
+                        let rail = w.side.min_content_width();
+                        let measured = w.side.measure(gtk::Orientation::Horizontal, -1).0;
+                        assert!(rail >= 220);
+                        assert!(measured >= rail);
+                        assert!(w.side.width() >= 220);
+                        assert!(w.side.width() >= rail);
+                        for (key, _) in routes() {
+                            let btn = find::<gtk::Button>(&w.shell, &format!("nav-{key}")).unwrap();
+                            let cap = btn
+                                .child()
+                                .unwrap()
+                                .last_child()
+                                .unwrap()
+                                .downcast::<gtk::Label>()
+                                .unwrap();
+                            assert!(!cap.wraps());
+                            assert_eq!(cap.layout().line_count(), 1);
+                            assert!(cap.layout().pixel_size().0 <= cap.width() + 1);
+                        }
+                    }
+                };
+                assert_state();
                 if matches!(width, 640 | 990) {
                     if let Some(dir) = std::env::var_os("MOSAIC_VM_CAPTURES") {
-                        let capture = gtk::WidgetPaintable::new(Some(&w.window));
-                        let snapshot = gtk::Snapshot::new();
-                        capture.snapshot(&snapshot, f64::from(width), f64::from(height));
-                        let node = snapshot.to_node().expect("mapped GTK window");
-                        let texture = w.window.renderer().unwrap().render_texture(&node, None);
                         let lang = if t("ru", "en") == "ru" { "ru" } else { "en" };
+                        let case = format!("{lang} {font} {width}x{height}");
+                        let node = fresh_window_frame(&w.window, width, height, &case);
+                        // Waiting for the actual frame must not change any
+                        // navigation, keyboard focus, query or queue state.
+                        assert_state();
+                        let viewport =
+                            gtk::graphene::Rect::new(0., 0., width as f32, height as f32);
+                        let texture = w
+                            .window
+                            .renderer()
+                            .expect("verified frame renderer")
+                            .render_texture(&node, Some(&viewport));
+                        assert_eq!((texture.width(), texture.height()), (width, height));
                         texture
                             .save_to_png(Path::new(&dir).join(format!(
                                 "{lang}-{}-{width}x{height}.png",
