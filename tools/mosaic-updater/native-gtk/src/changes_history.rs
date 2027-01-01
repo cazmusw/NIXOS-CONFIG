@@ -185,13 +185,13 @@ mod preview {
     #[derive(Default, glib::Properties)]
     #[properties(wrapper_type=super::RecoveryPreview)]
     pub struct RecoveryPreview {
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         when: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         current_sha: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         restored_sha: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         diff_text: RefCell<String>,
     }
     #[glib::object_subclass]
@@ -264,6 +264,10 @@ glib::wrapper! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn history_text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<preview::RecoveryPreview>(4);
+    }
     #[test]
     fn history_keeps_stage_order_and_exact_plan_ids() {
         let records = [
@@ -387,7 +391,7 @@ mod changes {
         manifest_rows: RefCell<glib::StrV>,
         #[property(get, construct_only)]
         bundle_rows: RefCell<glib::StrV>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         manifest_diff: RefCell<String>,
         #[property(get, construct_only)]
         save_enabled: Cell<bool>,
@@ -395,21 +399,21 @@ mod changes {
         tx_present: Cell<bool>,
         #[property(get, construct_only)]
         tx_busy: Cell<bool>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         tx_stage: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         snapshot_id: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         project_diff: RefCell<String>,
         #[property(get, construct_only)]
         installed_known: Cell<bool>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         installed_diff: RefCell<String>,
         #[property(get, construct_only)]
         profile_verified: Cell<bool>,
         #[property(get, construct_only)]
         tx_warnings: RefCell<glib::StrV>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         stage_result: RefCell<String>,
     }
     #[glib::object_subclass]
@@ -655,6 +659,10 @@ glib::wrapper! {
 #[cfg(test)]
 mod changes_tests {
     use super::*;
+    #[test]
+    fn changes_text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<changes::Changes>(6);
+    }
     #[test]
     fn bundle_headers_and_diffs_stay_in_order_without_forging_indices() {
         let data = [

@@ -19,6 +19,14 @@ use std::{
     path::PathBuf,
     rc::Rc,
 };
+const APP_CSS: &str = "
+.native-mosaic-apps .rail,.native-mosaic-apps .chrome { padding:8px; }
+.native-mosaic-apps .rail button { border-left:3px solid transparent; }
+.native-mosaic-apps .rail .current { border-left-color:currentColor; }
+.native-mosaic-apps :focus-visible { outline:3px solid currentColor; outline-offset:-3px; }
+.native-mosaic-apps .record { padding:8px; }
+.native-mosaic-apps .page-title { font-size:1.4em; font-weight:bold; }
+";
 fn t(ru: &'static str, en: &'static str) -> &'static str {
     if ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
@@ -151,7 +159,7 @@ impl Window {
         });
         w.window.add_css_class("native-mosaic-apps");
         let provider = gtk::CssProvider::new();
-        provider.load_from_string(".native-mosaic-apps .rail,.native-mosaic-apps .chrome {padding:8px} .native-mosaic-apps .rail button {border-left:3px solid transparent} .native-mosaic-apps .rail .current {border-left-color:currentColor} .native-mosaic-apps :focus-visible {outline:3px solid currentColor;outline-offset:-3px} .native-mosaic-apps .record {padding:8px} .native-mosaic-apps .page-title {font-size:1.4em;font-weight:bold}");
+        provider.load_from_string(APP_CSS);
         gtk::style_context_add_provider_for_display(
             &gtk::prelude::WidgetExt::display(&w.window),
             &provider,
@@ -1232,6 +1240,22 @@ mod tests {
         panic!("Timed out waiting for GUI state")
     }
     #[test]
+    fn standalone_application_css_parses_without_diagnostics() {
+        // GtkCssProvider is a GObject, not a widget; its parser does not
+        // require a display or a GtkApplication.
+        let provider: gtk::CssProvider = glib::Object::new();
+        let diagnostics = Rc::new(RefCell::new(Vec::new()));
+        let sink = diagnostics.clone();
+        provider
+            .connect_parsing_error(move |_, _, error| sink.borrow_mut().push(error.to_string()));
+        provider.load_from_string(APP_CSS);
+        assert!(
+            diagnostics.borrow().is_empty(),
+            "{:?}",
+            diagnostics.borrow()
+        );
+    }
+    #[test]
     #[ignore = "requires a real GTK display; selected explicitly by the packaged NixOS VM"]
     fn installed_window() {
         gtk::init().unwrap();
@@ -1264,6 +1288,9 @@ mod tests {
                 inventory: |_, _, _| Ok(serde_json::json!([])),
             },
         );
+        let page = w.body.last_child().unwrap().downcast::<Overview>().unwrap();
+        assert_eq!(page.active_generation(), "");
+        assert_eq!(page.last_error(), "");
         w.window.set_decorated(false);
         w.present();
         w.open(project.path().into());

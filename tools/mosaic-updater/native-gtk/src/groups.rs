@@ -69,9 +69,9 @@ mod imp {
     pub struct Groups {
         #[property(get, construct_only)]
         records: RefCell<glib::StrV>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         modules_text: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         desktop_modules_text: RefCell<String>,
     }
     #[glib::object_subclass]
@@ -208,6 +208,10 @@ fn populate(page: &Groups, cells: &[&str], modules: &str, desktop_modules: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<imp::Groups>(2);
+    }
     #[test]
     fn owners_sorted_by_raw_name_without_merging_missing_and_label() {
         let records = [

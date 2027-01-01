@@ -180,7 +180,7 @@ mod updates_imp {
     pub struct NativeUpdates {
         #[property(get, construct_only)]
         source_options: RefCell<glib::StrV>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         default_source: RefCell<String>,
         #[property(get, construct_only)]
         result_rows: RefCell<glib::StrV>,
@@ -362,6 +362,10 @@ fn populate_updates(page: &NativeUpdates) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<updates_imp::NativeUpdates>(1);
+    }
     #[test]
     fn complete_source_projection_has_stable_indices_and_no_delimiter_parsing() {
         let pins = [

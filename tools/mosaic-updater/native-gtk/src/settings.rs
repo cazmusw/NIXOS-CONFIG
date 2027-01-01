@@ -27,15 +27,15 @@ mod imp {
     #[derive(Default, glib::Properties)]
     #[properties(wrapper_type = super::NativeSettings)]
     pub struct NativeSettings {
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         project_folder: RefCell<String>,
         #[property(get, construct_only)]
         has_model: Cell<bool>,
         #[property(get, construct_only)]
         source_options: RefCell<glib::StrV>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         default_source: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         theme_mode: RefCell<String>,
         #[property(get, construct_only)]
         advanced: Cell<bool>,
@@ -240,6 +240,10 @@ fn populate(page: &NativeSettings) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<imp::NativeSettings>(3);
+    }
     #[test]
     fn settings_choice_keeps_first_unique_option_and_selected_source() {
         let values = ["stable", "нестабильный", "stable", "α", "нестабильный"];

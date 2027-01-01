@@ -78,7 +78,7 @@ mod catalog {
     #[derive(Default, glib::Properties)]
     #[properties(wrapper_type = super::Catalog)]
     pub struct Catalog {
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         query: RefCell<String>,
         #[property(get, construct_only)]
         group_captions: RefCell<glib::StrV>,
@@ -186,7 +186,7 @@ mod results {
     pub struct CatalogResults {
         #[property(get, construct_only, builder(glib::VariantTy::new("a(ss)").expect("fixed type")))]
         rows: RefCell<Option<glib::Variant>>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         tail: RefCell<String>,
     }
 
@@ -270,7 +270,7 @@ mod inventory {
     pub struct Inventory {
         #[property(get, construct_only, builder(glib::VariantTy::new("a(sss)").expect("fixed type")))]
         rows: RefCell<Option<glib::Variant>>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         count_caption: RefCell<String>,
         #[property(get, construct_only)]
         advanced: Cell<bool>,
@@ -395,6 +395,12 @@ mod tests {
     use super::*;
     use glib::variant::ToVariant;
 
+    #[test]
+    fn catalog_and_inventory_text_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<catalog::Catalog>(1);
+        crate::tests::assert_string_defaults::<results::CatalogResults>(1);
+        crate::tests::assert_string_defaults::<inventory::Inventory>(1);
+    }
     #[test]
     fn catalog_tuple_rows_keep_unicode_and_separators_in_order() {
         let rows = vec![

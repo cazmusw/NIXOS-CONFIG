@@ -239,19 +239,6 @@ pub extern "C" fn mosaic_updater_register_shell_v1() -> i32 {
     .unwrap_or(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn all_nine_distinct_routes_have_names_and_icons() {
-        let keys: std::collections::BTreeSet<_> = ROUTES.iter().map(|r| r.key).collect();
-        assert_eq!(keys.len(), 9);
-        for r in ROUTES {
-            assert!(!r.ru.is_empty() && !r.en.is_empty() && r.icon.ends_with("-symbolic"));
-        }
-    }
-}
-
 // Pure Rust clients use the same GTK types and route set as the packaged UI.
 pub use changes_history::Events as HistoryEvents;
 pub use groups::Groups;
@@ -263,4 +250,49 @@ pub fn routes() -> impl Iterator<Item = (&'static str, &'static str)> {
     ROUTES
         .iter()
         .map(move |r| (r.key, if en { r.en } else { r.ru }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // A Rust String's GObject constructor default must be nonnull. Check
+    // the precise production derive-generated specs and setters on plain
+    // subclass state without constructing GtkWidgets (no display necessary).
+    pub(super) fn assert_string_defaults<
+        T: Default + glib::subclass::object::DerivedObjectProperties,
+    >(
+        expected: usize,
+    ) {
+        let data = T::default();
+        let mut count = 0;
+        for (i, p) in T::derived_properties().iter().enumerate() {
+            if p.downcast_ref::<glib::ParamSpecString>().is_none() {
+                continue;
+            }
+            assert!(p.flags().contains(glib::ParamFlags::CONSTRUCT_ONLY));
+            count += 1;
+            data.derived_set_property(i + 1, p.default_value(), p);
+            assert_eq!(
+                data.derived_property(i + 1, p).get::<String>().unwrap(),
+                "",
+                "{}",
+                p.name()
+            );
+            let explicit = format!("fixture: {}", p.name());
+            data.derived_set_property(i + 1, &explicit.to_value(), p);
+            assert_eq!(
+                data.derived_property(i + 1, p).get::<String>().unwrap(),
+                explicit
+            );
+        }
+        assert_eq!(count, expected);
+    }
+    #[test]
+    fn all_nine_distinct_routes_have_names_and_icons() {
+        let keys: std::collections::BTreeSet<_> = ROUTES.iter().map(|r| r.key).collect();
+        assert_eq!(keys.len(), 9);
+        for r in ROUTES {
+            assert!(!r.ru.is_empty() && !r.en.is_empty() && r.icon.ends_with("-symbolic"));
+        }
+    }
 }

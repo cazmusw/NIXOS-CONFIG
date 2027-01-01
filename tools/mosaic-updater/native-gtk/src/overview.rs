@@ -110,11 +110,11 @@ mod imp {
     #[derive(Default, glib::Properties)]
     #[properties(wrapper_type = super::Overview)]
     pub struct Overview {
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         project_folder: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         active_generation: RefCell<String>,
-        #[property(get, construct_only)]
+        #[property(get, construct_only, default = "")]
         last_error: RefCell<String>,
         #[property(get, construct_only)]
         recovered_draft: Cell<bool>,
@@ -217,6 +217,90 @@ fn actions(page: &Overview, en: bool, intents: &[Intent]) -> gtk::FlowBox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // GtkWidget needs a GDK display. Exercise the *real* GObject constructor
+    // headlessly with the production ParamSpecString defaults and then call the
+    // Overview derive-generated setters themselves on the observed GValues.
+    // Keeping the actual setter outside the C callback makes RED a Rust test
+    // failure instead of a panic across the GObject ABI.
+    use glib::subclass::object::DerivedObjectProperties;
+    mod probe_imp {
+        use super::*;
+        #[derive(Default)]
+        pub struct Probe {
+            pub values: RefCell<std::collections::BTreeMap<String, glib::Value>>,
+        }
+        #[glib::object_subclass]
+        impl ObjectSubclass for Probe {
+            const NAME: &'static str = "MosaicUpdaterOverviewConstructorProbe";
+            type Type = super::Probe;
+            type ParentType = glib::Object;
+        }
+        impl ObjectImpl for Probe {
+            fn properties() -> &'static [glib::ParamSpec] {
+                static SPECS: OnceLock<Vec<glib::ParamSpec>> = OnceLock::new();
+                SPECS.get_or_init(|| {
+                    imp::Overview::derived_properties()
+                        .iter()
+                        .filter(|s| s.downcast_ref::<glib::ParamSpecString>().is_some())
+                        .map(|s| {
+                            let default = s.default_value().get::<Option<String>>().unwrap();
+                            glib::ParamSpecString::builder(s.name())
+                                .default_value(default.as_deref())
+                                .construct_only()
+                                .build()
+                        })
+                        .collect()
+                })
+            }
+            fn set_property(&self, _: usize, v: &glib::Value, s: &glib::ParamSpec) {
+                self.values
+                    .borrow_mut()
+                    .insert(s.name().to_owned(), v.clone());
+            }
+            fn property(&self, _: usize, s: &glib::ParamSpec) -> glib::Value {
+                self.values.borrow()[s.name()].clone()
+            }
+        }
+    }
+    glib::wrapper! {pub struct Probe(ObjectSubclass<probe_imp::Probe>);}
+    #[test]
+    fn text_construct_defaults_and_explicit_values_reach_real_setters() {
+        crate::tests::assert_string_defaults::<imp::Overview>(3);
+    }
+    #[test]
+    fn overview_constructor_omitted_optional_text_reaches_production_setters() {
+        let obj: Probe = glib::Object::builder()
+            .property("project-folder", "/work dir")
+            .build();
+        let actual = imp::Overview::default();
+        let observed = obj.imp().values.borrow();
+        let mut got = std::collections::BTreeMap::new();
+        for (i, s) in imp::Overview::derived_properties().iter().enumerate() {
+            if s.downcast_ref::<glib::ParamSpecString>().is_none() {
+                continue;
+            }
+            // GObject supplied the actual default for omitted construct-only
+            // properties. The product setter must accept the observed value.
+            let v = &observed[s.name()];
+            actual.derived_set_property(i + 1, v, s);
+            got.insert(
+                s.name(),
+                actual.derived_property(i + 1, s).get::<String>().unwrap(),
+            );
+        }
+        assert_eq!(got["project-folder"], "/work dir");
+        assert_eq!(got["active-generation"], "");
+        assert_eq!(got["last-error"], "");
+        let projected = sections(
+            true,
+            &got["project-folder"],
+            &got["active-generation"],
+            &got["last-error"],
+            false,
+        );
+        assert_eq!(projected[1].body, "Not verified");
+    }
 
     #[test]
     fn overview_without_draft_is_read_only_and_shows_unverified_generation() {
