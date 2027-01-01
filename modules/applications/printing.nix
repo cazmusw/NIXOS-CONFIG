@@ -1,9 +1,6 @@
 { pkgs, ... }: {
   services.printing = {
     enable = true;
-    drivers = with pkgs; [
-      splix
-      samsung-unified-linux-driver
-    ];
+    drivers = map (name: pkgs.${name}) ((import ../../versions).byRole "printer");
   };
 }

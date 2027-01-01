@@ -1,4 +1,5 @@
-{ pkgs, ... }: {
+{ lib, pkgs, ... }:
+let apps = import ../../versions; in {
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [
   {
@@ -13,14 +14,9 @@
     };
   }
   ];
-  fonts.packages = with pkgs; [
-    dejavu_fonts
-    noto-fonts
-    noto-fonts-color-emoji
-    corefonts
-    (runCommand "calibri" {} ''
+  fonts.packages = map (name: pkgs.${name}) (apps.byRole "font")
+    ++ lib.optional (apps.roles ? fontSubset) (pkgs.runCommand "${apps.roles.fontSubset.family}" {} ''
       mkdir -p "$out/share/fonts/truetype"
-      cp ${vista-fonts}/share/fonts/truetype/calibri*.ttf "$out/share/fonts/truetype/"
-    '')
-  ];
+      cp ${pkgs.${apps.roles.fontSubset.name}}/share/fonts/truetype/${apps.roles.fontSubset.family}*.ttf "$out/share/fonts/truetype/"
+    '');
 }

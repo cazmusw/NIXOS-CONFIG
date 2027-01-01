@@ -31,6 +31,6 @@ JSON
 eval_config fileSystems --json | python3 -c 'import json,sys; f=json.load(sys.stdin); assert "/mnt/usb" not in f; assert {"nofail","x-systemd.automount","x-systemd.device-timeout=5s"} <= set(f["/mnt/main"]["options"])'
 eval_config users.users --apply builtins.attrNames --json | python3 -c 'import json,sys; u=json.load(sys.stdin); assert "fixture" in u and "catalyst" not in u'
 eval_config services.xserver.videoDrivers --json | python3 -c 'import json,sys; assert "nvidia" not in json.load(sys.stdin)'
-eval_config swapDevices --json | python3 -c 'import json,sys; assert any(x["device"] == "/dev/disk/by-uuid/fixture-swap" for x in json.load(sys.stdin))'
+eval_config swapDevices --apply 'map (s: { inherit (s) device; })' --json | python3 -c 'import json,sys; assert any(x["device"] == "/dev/disk/by-uuid/fixture-swap" for x in json.load(sys.stdin))'
 eval_config system.build.toplevel.drvPath --raw >/dev/null
 echo "Machine profile evaluated successfully"

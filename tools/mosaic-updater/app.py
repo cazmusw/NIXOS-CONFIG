@@ -178,7 +178,6 @@ class Window(Gtk.ApplicationWindow):
             self.list.remove(child)
         for key, item in sorted(self.rows.items(), key=lambda pair: (not pair[1].update, pair[1].title.casefold())):
             sources = {"nixpkgs": "NixOS", "nixpkgs-unstable": "NixOS Unstable",
-                       "vibeshell": "GitHub",
                        "upstream": "Официальный релиз"}
             row = Gtk.ListBoxRow()
             row.item = item
@@ -397,7 +396,7 @@ class Window(Gtk.ApplicationWindow):
         title = f"Снять выбор источника для {pkg.name}?" if remove else f"Выбрать {pkg.name} {pkg.version}?"
         change = (f"Удалить запись о {pkg.name}. Если пакет не добавлен отдельно, он исчезнет из следующего поколения."
                   if remove else f"Записать {pkg.snippet}. Версия зависит от выбранного канала в flake.lock.")
-        detail = f"{backend.SOURCES}\n{change}\nФайлы flake.lock и versions/updates.json останутся без изменений."
+        detail = f"{backend.SOURCES}\n{change}\nФайл flake.lock останется без изменений."
 
         def run():
             resolved = backend.write_package(self.directory, pkg, remove)
@@ -450,7 +449,7 @@ class Window(Gtk.ApplicationWindow):
             return
         item = row.item
         release = self.releases.get(item.name)
-        detail = (f"Версия {item.latest} и её контрольная сумма будут сохранены в versions/updates.json."
+        detail = (f"Версия {item.latest} и её контрольная сумма будут сохранены в {backend.SOURCES}."
                   if release else
                   f"Будет обновлён вход {item.source} в flake.lock. Это может обновить и другие пакеты этого источника.")
 

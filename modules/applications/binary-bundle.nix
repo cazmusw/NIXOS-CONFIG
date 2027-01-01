@@ -1,15 +1,14 @@
-{ lib, stdenv, fetchurl, autoPatchelfHook, makeWrapper, python313, cudaPackages_13, ffmpeg-headless }:
+{ lib, release, stdenv, fetchurl, autoPatchelfHook, makeWrapper, python313, cudaPackages_13, ffmpeg-headless }:
 let
-  release = (import ../../versions/desktop-apps.nix).basalt;
   python = python313.withPackages (p: with p; [
     numpy jinja2 markupsafe regex pyyaml tqdm pillow pypdf psutil
   ]);
 in stdenv.mkDerivation {
-  pname = "basalt";
+  inherit (release) pname;
   inherit (release) version;
   src = fetchurl {
-    name = "basalt-v${release.version}-linux-x64.tar.gz";
-    url = "https://github.com/jesdga95/basalt/releases/download/v${release.version}/basalt-v${release.version}-linux-x64.tar.gz";
+    name = "${release.pname}-v${release.version}-linux-x64.tar.gz";
+    url = (import ../../versions).download release;
     inherit (release) hash;
   };
 
@@ -21,7 +20,7 @@ in stdenv.mkDerivation {
   # Engine, Python server and frontend locate each other relative to bin/.
   installPhase = ''
     runHook preInstall
-    root="$out/libexec/basalt"
+    root="$out/libexec/${release.pname}"
     mkdir -p "$root" "$out/bin"
     cp -r bin data serve tools docs pyproject.toml uv.lock LICENSE THIRD_PARTY_LICENSES "$root/"
     for engine in "$root"/bin/*; do
@@ -35,16 +34,15 @@ in stdenv.mkDerivation {
 
   doInstallCheck = true;
   installCheckPhase = ''
-    cd "$out/libexec/basalt"
+    cd "$out/libexec/${release.pname}"
     ${python}/bin/python3 -B -c 'from serve.doctor import environment_problems; problems = environment_problems(); assert not problems, problems'
-    "$out/bin/basalt" --version 2>&1 | grep -F "v$version "
+    "$out/bin/${release.pname}" --version 2>&1 | grep -F "v$version "
   '';
 
   meta = {
-    description = "Basalt local LLM engine for NVIDIA Blackwell";
-    homepage = "https://github.com/jesdga95/basalt";
+    inherit (release) description homepage;
     license = lib.licenses.mit;
-    mainProgram = "basalt";
+    mainProgram = release.pname;
     platforms = [ "x86_64-linux" ];
   };
 }

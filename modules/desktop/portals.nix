@@ -1,9 +1,10 @@
-{ pkgs, vibeshell, ... }: {
+{ pkgs, desktopShell, ... }:
+let apps = import ../../versions; in {
   xdg.portal = {
     enable = true;
 
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config.labwc = {
+    extraPortals = [ pkgs.${apps.roles.portal.name} ];
+    config.${apps.roles.compositor.name} = {
       default = [ "gtk" ];
       "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
       "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
@@ -17,11 +18,11 @@
     settings.screencast = {
       max_fps = 60;
       chooser_type = "dmenu";
-      chooser_cmd = "exec ${vibeshell}/bin/mosaic-share-picker --portal";
+      chooser_cmd = "exec ${desktopShell}/bin/${apps.shell.picker} --portal";
     };
   };
 
-  # A portal started before Labwc can retain an empty source mask even
+  # A portal started before the compositor can retain an empty source mask even
   # after wlr is ready. Recheck once on backend startup, never on a timer.
   systemd.user.services.mosaic-screencast-check = {
     description = "Refresh stale Wayland screencast capabilities";

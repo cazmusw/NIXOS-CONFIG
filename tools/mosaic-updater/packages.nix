@@ -6,7 +6,8 @@ let
     stable = load inputs.nixpkgs;
     unstable = load inputs.nixpkgs-unstable;
   };
-  choices = builtins.fromJSON (builtins.readFile ../../settings/package-sources.json);
+  apps = import ../../versions;
+  inherit (apps) choices grouped;
   lookup = set: name: lib.attrByPath (lib.splitString "." name) null set;
   version = set: name:
     let
@@ -23,12 +24,11 @@ let
       scope = if prefix == "" then set else lookup set prefix;
       keys = builtins.tryEval (if builtins.isAttrs scope then builtins.attrNames scope else []);
     in if keys.success then keys.value else [];
-  groups = builtins.concatLists (builtins.attrValues (import ../../settings/package-groups.nix));
-  configured = (import ../../versions).packages;
+  configured = apps.packages;
   managed = name:
     let cfg = configured.${name} or {};
-    in (builtins.hasAttr name configured && !(builtins.elem name groups))
-      || cfg ? expectedVersion || cfg ? attribute || cfg ? archiveHash || name == "chatgpt";
+    in (builtins.hasAttr name configured && !(builtins.elem name grouped))
+      || cfg ? expectedVersion || cfg ? attribute || cfg ? archiveHash || cfg ? release;
   selected = builtins.mapAttrs (name: source:
     let pkg = lookup sets.${source} name;
     in if !(managed name) && lib.isDerivation pkg then pkg else throw "Unknown package: ${name}"
@@ -46,7 +46,7 @@ in {
         value = {
           inherit stable unstable;
           protected = managed name;
-          grouped = builtins.elem name groups;
+          grouped = builtins.elem name grouped;
           preferred = if stable == "" || builtins.compareVersions unstable stable > 0
             then "unstable" else "stable";
         };

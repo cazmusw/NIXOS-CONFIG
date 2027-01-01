@@ -1,27 +1,5 @@
 {
   "nodes": {
-    "home-manager": {
-      "inputs": {
-        "nixpkgs": [
-          "vibeshell",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1794251182,
-        "narHash": "sha256-R2sZBXiOJo3HAnvTiVkbbHDJy//JMlAwUKEiPbfqPXk=",
-        "owner": "nix-community",
-        "repo": "home-manager",
-        "rev": "6eb2d33d1d0c95a37ef6443c88e6c1686012ee8b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-community",
-        "ref": "release-26.05",
-        "repo": "home-manager",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797616968,
@@ -38,7 +16,7 @@
         "type": "github"
       }
     },
-    "nixpkgs-chatgpt": {
+    "nixpkgs-extra": {
       "locked": {
         "lastModified": 1797017673,
         "narHash": "sha256-iymC29jMV29VhmTBraYRszDg0RDEN/sXHIOt4IYfLHE=",
@@ -70,48 +48,11 @@
         "type": "github"
       }
     },
-    "nixpkgs_2": {
-      "locked": {
-        "lastModified": 1794552581,
-        "narHash": "sha256-qXFIqA6FCcx7XeDzw0ZNlkDT9UiCzrNDwK8RuU8RcHM=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
-        "nixpkgs-chatgpt": "nixpkgs-chatgpt",
-        "nixpkgs-unstable": "nixpkgs-unstable",
-        "vibeshell": "vibeshell"
-      }
-    },
-    "vibeshell": {
-      "inputs": {
-        "home-manager": "home-manager",
-        "nixpkgs": "nixpkgs_2"
-      },
-      "locked": {
-        "lastModified": 1798354016,
-        "narHash": "sha256-xnAYG4a0pc78b19JOH2mY9FTekctdriU2HhifppUYls=",
-        "owner": "cazmusw",
-        "repo": "VibeShell",
-        "rev": "dfccfcba1eea4e12378cfc6eaa5b3f6381673db5",
-        "type": "github"
-      },
-      "original": {
-        "owner": "cazmusw",
-        "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
-        "repo": "VibeShell",
-        "type": "github"
+        "nixpkgs-extra": "nixpkgs-extra",
+        "nixpkgs-unstable": "nixpkgs-unstable"
       }
     }
   },

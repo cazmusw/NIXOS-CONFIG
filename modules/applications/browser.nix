@@ -1,11 +1,12 @@
 { lib, mosaicSelected, ... }:
 
 let
+  inherit ((import ../../versions).roles.browser) name;
   docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 in
 {
-  programs.firefox = {
-    package = lib.mkIf (mosaicSelected ? firefox) mosaicSelected.firefox;
+  programs.${name} = {
+    package = lib.mkIf (mosaicSelected ? ${name}) mosaicSelected.${name};
     enable = true;
 
     policies.Handlers = {
@@ -21,12 +22,5 @@ in
     };
   };
 
-  xdg.mime = {
-    enable = true;
-
-    defaultApplications = {
-      ${docx} = "wordcraft.desktop";
-      "application/msword" = "wordcraft.desktop";
-    };
-  };
+  xdg.mime.enable = true;
 }

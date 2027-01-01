@@ -1,4 +1,4 @@
-# Applied on each EasyEffects service start. Edit these values to keep changes.
+# Applied on each audio service start. Edit these values to keep changes.
 {
   "compressorrc" = {
     "sie][Compressor#0" = {
@@ -18,7 +18,7 @@
       postFilterBeta = 0;
     };
   };
-  "easyeffectsrc" = {
+  ${(import ../versions).roles.effects.configFile} = {
     "EffectsPipelines" = {
       processAllOutputs = false;
     };

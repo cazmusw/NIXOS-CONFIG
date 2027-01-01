@@ -1,6 +1,9 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
-  # Labwc owns Alt+Z. Use the existing desktop portal for consent and source selection.
+  inherit ((import ../../versions)) roles;
+  inherit (roles) recorder;
+  capture = roles.capture.name;
+  compositor = roles.compositor.name;
   firstRun = builtins.toJSON {
     main.hotkeys_enable_option = "disable_hotkeys";
     record.record_options.record_area_option = "portal";
@@ -9,28 +12,29 @@ let
     screenshot.record_area_option = "portal";
   };
   overlay = pkgs.writeShellApplication {
-    name = "mosaic-overlay";
-    runtimeInputs = [ pkgs.coreutils pkgs.gpu-screen-recorder-ui ];
+    name = recorder.wrapper;
+    runtimeInputs = [ pkgs.coreutils pkgs.${recorder.name} ];
     text = ''
-      if gsr-ui-cli status >/dev/null 2>&1; then
-        exec gsr-ui-cli toggle-show
+      if ${recorder.control} status >/dev/null 2>&1; then
+        exec ${recorder.control} toggle-show
       fi
 
-      dir="''${XDG_CONFIG_HOME:-$HOME/.config}/gpu-screen-recorder"
+      dir="''${XDG_CONFIG_HOME:-$HOME/.config}/${recorder.directory}"
       if [[ ! -e "$dir/config_ui" ]]; then
         ( umask 077; mkdir -p "$dir" )
         ( set -C; umask 077; printf '%s\n' '${firstRun}' > "$dir/config_ui" )
       fi
-      # GSR 2.0.1 only recognises a few layer-shell compositors. Labwc also
-      # supports this protocol. Avoid the XWayland EGL crash on NVIDIA 620.
-      desktop="''${XDG_CURRENT_DESKTOP:-labwc}"
-      if [[ -n "''${WAYLAND_DISPLAY:-}" && "''${desktop,,}" == *labwc* ]]; then
-        export XDG_CURRENT_DESKTOP="$desktop:river"
+      # Advertise a supported layer-shell session on this compositor.
+      desktop="''${XDG_CURRENT_DESKTOP:-${compositor}}"
+      if [[ -n "''${WAYLAND_DISPLAY:-}" && "''${desktop,,}" == *${compositor}* ]]; then
+        export XDG_CURRENT_DESKTOP="$desktop:${recorder.fallback}"
       fi
-      exec gsr-ui launch-show
+      exec ${recorder.command} launch-show
     '';
   };
 in {
-  environment.etc."xdg/flameshot/flameshot.ini".source = ../../settings/flameshot/flameshot.ini;
-  environment.systemPackages = [ overlay ];
+  environment.etc = lib.optionalAttrs (roles ? capture) {
+    "xdg/${capture}/${capture}.ini".source = ../../settings + "/${capture}/${capture}.ini";
+  };
+  environment.systemPackages = lib.optional (roles ? recorder) overlay;
 }

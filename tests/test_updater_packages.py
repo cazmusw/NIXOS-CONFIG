@@ -12,12 +12,12 @@ class PackageSearchTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "config"
-        for name in (*backend.PIN_FILES, backend.SOURCES, "settings/package-groups.nix",
-                     "versions/packages.nix"):
+        for name in backend.PIN_FILES:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("{}")
         self.sources = self.root / backend.SOURCES
+        self.sources.write_text('{"choices": {}, "packages": {"keep": {}}}')
         cache = patch.dict("os.environ", XDG_CACHE_HOME=directory.name)
         cache.start()
         self.addCleanup(cache.stop)
@@ -44,7 +44,7 @@ class PackageSearchTest(unittest.TestCase):
                 self.assertTrue(result[0].blocked)
 
     def test_write_and_remove_only_selection(self):
-        self.sources.write_text('{"other":"stable"}')
+        self.sources.write_text('{"choices":{"other":"stable"},"packages":{"keep":{}}}')
         def catalog(root):
             version = "2" if "demo" in backend.package_sources(root) else "1"
             return {"demo": {"version": version}}
@@ -52,21 +52,22 @@ class PackageSearchTest(unittest.TestCase):
               patch.object(backend, "command") as command,
               patch.object(backend, "search_eval", return_value={"demo": self.info})):
             backend.write_package(self.root, self.pkg)
-            self.assertEqual(json.loads(self.sources.read_text()), {"other":"stable", "demo":"unstable"})
+            self.assertEqual(backend.package_sources(self.root), {"other":"stable", "demo":"unstable"})
             with self.assertRaises(RuntimeError):
                 backend.write_package(self.root, self.pkg)
             selected = backend.package_page(self.root, ["demo"], catalog(self.root))[0]
             backend.write_package(self.root, selected, remove=True)
             self.assertEqual(backend.package_sources(self.root), {"other":"stable"})
             self.assertEqual(command.call_count, 2)
-            for name in backend.PIN_FILES:
+            self.assertEqual(json.loads(self.sources.read_text())["packages"], {"keep": {}})
+            for name in ("flake.nix", "flake.lock"):
                 self.assertEqual((self.root / name).read_text(), "{}")
 
     def test_concurrent_edit_is_preserved(self):
         with (patch.object(backend, "catalog", side_effect=[
                 {"demo":{"version":"1"}}, {"demo":{"version":"2"}}]),
               patch.object(backend, "command", side_effect=lambda *a, **kw:
-                           self.sources.write_text('{"other":"stable"}')),
+                           self.sources.write_text('{"choices":{"other":"stable"},"packages":{"keep":{}}}')),
               patch.object(backend, "search_eval", return_value={"demo": self.info})):
             with self.assertRaises(RuntimeError):
                 backend.write_package(self.root, self.pkg)

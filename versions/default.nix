@@ -1,10 +1,19 @@
 let
-  updates = builtins.fromJSON (builtins.readFile ./updates.json);
-in {
-  packages = builtins.mapAttrs (name: value: value // (updates.${name} or {}))
-    (import ./packages.nix);
-  craft = map (app: app // (updates.${app.name} or {})) (import ./craft.nix);
-  idea = (import ./idea.nix) // (updates.idea or {});
-  labwc = (import ./labwc.nix) // (updates.labwc or {});
+  apps = builtins.fromJSON (builtins.readFile ../settings/package-sources.json);
+  grouped = builtins.filter (name: apps.packages.${name} ? group)
+    (builtins.attrNames apps.packages);
+in apps // {
+  inherit grouped;
+  download = entry: builtins.replaceStrings
+    [ "{repo}" "{name}" "{version}" ]
+    [ (entry.repo or "") (entry.name or "") (entry.version or entry.expectedVersion) ]
+    entry.url;
+  byRole = role: builtins.filter (name: (apps.packages.${name}.role or null) == role)
+    (builtins.attrNames apps.packages);
+  has = name: apps.packages ? ${name} || apps.choices ? ${name};
+  roles = builtins.listToAttrs (builtins.concatMap (name:
+    let cfg = apps.packages.${name};
+    in if cfg ? role then [{ name = cfg.role; value = cfg // { inherit name; }; }] else []
+  ) (builtins.attrNames apps.packages));
   system = import ./system.nix;
 }

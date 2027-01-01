@@ -1,10 +1,10 @@
 { pkgs, ... }:
 let
-  session = "wayland-session@labwc.desktop.target";
+  session = "wayland-session@${(import ../../versions).roles.compositor.name}.desktop.target";
   unit = "mosaic-memory-warning";
   warning = pkgs.writeShellApplication {
     name = unit;
-    runtimeInputs = [ pkgs.gawk pkgs.coreutils pkgs.libnotify ];
+    runtimeInputs = [ pkgs.gawk pkgs.coreutils pkgs.${(import ../../versions).roles.notifications.name} ];
     text = builtins.readFile ../../settings/notifications/memory-warning.sh;
   };
 in {
@@ -20,7 +20,7 @@ in {
   };
 
   systemd.user.timers.${unit} = {
-    description = "Check available RAM in the Labwc session";
+    description = "Check available RAM in the desktop session";
     partOf = [ session ];
     wantedBy = [ session ];
     timerConfig = {

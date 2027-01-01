@@ -2,44 +2,41 @@
 let
   system = "x86_64-linux";
   inputs = flake.inputs;
-  base = import ../versions;
-  stable = import inputs.nixpkgs { inherit system; config.allowUnfree = true; };
-  unstable = import inputs.nixpkgs-unstable { inherit system; config.allowUnfree = true; };
-  select = packages: (import ../overlays/applications.nix {
-    inherit inputs system;
-    versions = base // { inherit packages; labwc = { version = null; }; };
-  }) {} stable;
-  fails = expression: !(builtins.tryEval expression).success;
+  apps = import ../versions;
+  host = flake.nixosConfigurations.nixos;
+  load = src: import src { inherit system; config.allowUnfree = true; };
+  stable = load inputs.nixpkgs;
+  unstable = load inputs.nixpkgs-unstable;
+  sample = builtins.head (builtins.filter (name:
+    let cfg = apps.packages.${name};
+    in cfg.source == "stable" && !(cfg ? attribute || cfg ? type || cfg ? expectedVersion)
+  ) apps.grouped);
+  select = cfg: ((import ../overlays/applications.nix {
+    inherit system;
+    inputs = inputs // { pinned = inputs.nixpkgs; };
+    versions = apps // { packages.test = { source = "stable"; attribute = sample; } // cfg; };
+  }) {} stable).test;
+  fails = cfg: !(builtins.tryEval (select cfg).drvPath).success;
+  installed = pkg: builtins.any (item: item.outPath == pkg.outPath)
+    host.config.environment.systemPackages;
   cases = {
-    stable = (select { nano.source = "stable"; }).nano.drvPath == stable.nano.drvPath;
-    unstable = (select { nano.source = "unstable"; }).nano.drvPath == unstable.nano.drvPath;
-    attribute = (select { editor = { source = "stable"; attribute = "nano"; }; }).editor.drvPath == stable.nano.drvPath;
-    independentPin = let pinned = (import ../overlays/applications.nix {
-      inputs = inputs // { editor-pin = inputs.nixpkgs; };
-      inherit system;
-      versions = base // { packages.nano.source = "editor-pin"; labwc.version = null; };
-    }) {} stable;
-    in pinned.nano.drvPath == stable.nano.drvPath;
-    matchingVersion = (select { nano = { source = "stable"; expectedVersion = stable.nano.version; }; }).nano.drvPath == stable.nano.drvPath;
-    wrongVersion = fails (select { nano = { source = "stable"; expectedVersion = "unavailable-version"; }; }).nano.drvPath;
-    unknownSource = fails (select { nano.source = "missing-source"; }).nano.drvPath;
-    missingPackage = fails (select { nano = { source = "stable"; attribute = "nonexistent-package-for-test"; }; }).nano.drvPath;
-    labwcOverrideVersionCheck = let selected = (import ../overlays/applications.nix {
-      inherit inputs system;
-      versions = base // {
-        packages.labwc = { source = "unstable"; expectedVersion = "test-custom-version"; };
-        labwc = base.labwc // { version = "test-custom-version"; };
-      };
-    }) {} stable;
-    in selected.labwc.version == "test-custom-version";
-    labwcVersion = flake.nixosConfigurations.nixos.pkgs.labwc.version == base.labwc.version;
-    xpipeVersion = flake.nixosConfigurations.nixos.pkgs.xpipe.version == base.packages.xpipe.expectedVersion;
-    basaltVersion = flake.mosaicUpdaterCatalog.basalt.version == (import ../versions/desktop-apps.nix).basalt.version;
-    basaltInstalled = builtins.any (pkg: pkg.outPath == flake.packages.${system}.basalt.outPath)
-      flake.nixosConfigurations.nixos.config.environment.systemPackages;
-    gnumakeInstalled = let host = flake.nixosConfigurations.nixos;
-      in builtins.any (pkg: pkg.outPath == host.pkgs.gnumake.outPath) host.config.environment.systemPackages;
-    groupCoverage = let groups = import ../settings/package-groups.nix;
-      in builtins.all (name: builtins.hasAttr name base.packages) (builtins.concatLists (builtins.attrValues groups));
+    stable = (select {}).drvPath == stable.${sample}.drvPath;
+    unstable = (select { source = "unstable"; }).drvPath == unstable.${sample}.drvPath;
+    independentPin = (select { source = "pinned"; }).drvPath == stable.${sample}.drvPath;
+    matchingVersion = (select { expectedVersion = stable.${sample}.version; }).drvPath == stable.${sample}.drvPath;
+    wrongVersion = fails { expectedVersion = "nonexistent"; };
+    unknownSource = fails { source = "missing-source"; };
+    unknownType = fails { type = "missing-type"; };
+    missingPackage = fails { attribute = "missing-package-for-test"; };
+    pinnedVersions = builtins.all (name:
+      let cfg = apps.packages.${name};
+          expected = cfg.expectedVersion or (cfg.release.version or (cfg.version or null));
+      in expected == null || host.pkgs.${name}.version == expected
+    ) (builtins.attrNames apps.packages);
+    localVersions = builtins.all (name:
+      flake.packages.${system}.${name}.version == apps.local.${name}.version
+    ) (builtins.attrNames apps.local);
+    localInstalled = builtins.all installed (builtins.attrValues flake.packages.${system});
+    groupCoverage = builtins.all (name: apps.choices ? ${name} || installed host.pkgs.${name}) apps.grouped;
   };
 in assert builtins.all (x: x) (builtins.attrValues cases); cases

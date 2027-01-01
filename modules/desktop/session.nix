@@ -1,16 +1,19 @@
-{ pkgs, ... }: {
-  programs.labwc.enable = true;
-  programs.uwsm = {
+{ pkgs, ... }:
+let
+  inherit ((import ../../versions).roles) compositor greeter session;
+in {
+  programs.${compositor.name}.enable = true;
+  programs.${session.name} = {
     enable = true;
-    waylandCompositors.labwc = {
-      prettyName = "Labwc";
-      binPath = "/run/current-system/sw/bin/labwc";
+    waylandCompositors.${compositor.name} = {
+      prettyName = compositor.label;
+      binPath = "/run/current-system/sw/bin/${compositor.name}";
     };
   };
   services.greetd = {
     enable = true;
     settings.default_session = {
-      command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd '${pkgs.uwsm}/bin/uwsm start -- labwc.desktop'";
+      command = "${pkgs.${greeter.name}}/bin/${greeter.name} --time --cmd '${pkgs.${session.name}}/bin/${session.name} start -- ${compositor.name}.desktop'";
       user = "greeter";
     };
   };

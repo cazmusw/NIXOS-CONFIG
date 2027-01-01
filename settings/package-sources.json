@@ -1,1 +1,838 @@
-{}
+{
+  "packages": {
+    "chatgpt": {
+      "source": "nixpkgs-extra",
+      "group": "assistants",
+      "release": {
+        "src": {
+          "hash": "sha256-yyNjmfhOfHH1UHvzxfG+vtXh0j5pyUH/0zaJmgBEQgE=",
+          "url": "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1218.51550_amd64.deb"
+        },
+        "version": "26.1218.51550"
+      },
+      "type": "sourceOverride",
+      "builder": "nixpkgs-unstable",
+      "arguments": {
+        "codex": null
+      },
+      "recipe": "pkgs/by-name/ch/chatgpt/package.nix"
+    },
+    "lmstudio": {
+      "source": "unstable",
+      "group": "assistants",
+      "release": {
+        "hash": "sha256-ljcWLzNsWe2NJCwe7ka80iaVucglQMTU7v056bF+BKU=",
+        "url": "https://installers.lmstudio.ai/linux/x64/0.4.32-3/LM-Studio-0.4.32-3-x64.AppImage",
+        "version": "0.4.32-3"
+      },
+      "type": "binaryRecipe",
+      "recipe": "pkgs/by-name/lm/lmstudio/linux.nix"
+    },
+    "easyeffects": {
+      "source": "stable",
+      "group": "audio",
+      "module": "audio-service.nix",
+      "role": "effects",
+      "configFile": "easyeffectsrc",
+      "settings": "audio-effects.nix"
+    },
+    "appimage-run": {
+      "source": "stable",
+      "group": "compatibility"
+    },
+    "umu-launcher": {
+      "source": "stable",
+      "group": "compatibility",
+      "role": "runner",
+      "binary": "umu-run"
+    },
+    "alacritty": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "brightnessctl": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "fuzzel": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "libnotify": {
+      "source": "stable",
+      "group": "desktop",
+      "role": "notifications"
+    },
+    "pavucontrol": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "swaybg": {
+      "source": "stable",
+      "group": "desktop",
+      "role": "background"
+    },
+    "swayidle": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "swaylock": {
+      "source": "stable",
+      "group": "desktop",
+      "role": "lock"
+    },
+    "wl-clipboard": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "xdg-utils": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "xwayland": {
+      "source": "stable",
+      "group": "desktop"
+    },
+    "alsa-lib": {
+      "source": "stable",
+      "group": "development"
+    },
+    "autoconf": {
+      "source": "stable",
+      "group": "development"
+    },
+    "automake": {
+      "source": "stable",
+      "group": "development"
+    },
+    "bison": {
+      "source": "stable",
+      "group": "development"
+    },
+    "clang": {
+      "source": "stable",
+      "group": "development"
+    },
+    "cmake": {
+      "source": "stable",
+      "group": "development"
+    },
+    "composer": {
+      "attribute": "phpPackages.composer",
+      "source": "stable",
+      "group": "development"
+    },
+    "dotnet-sdk_10": {
+      "source": "stable",
+      "group": "development"
+    },
+    "flex": {
+      "source": "stable",
+      "group": "development"
+    },
+    "flutter": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gcc": {
+      "source": "stable",
+      "group": "development",
+      "priority": 11
+    },
+    "gdb": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gfortran": {
+      "source": "stable",
+      "group": "development",
+      "priority": 12
+    },
+    "glib": {
+      "source": "stable",
+      "group": "development"
+    },
+    "glslang": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gnumake": {
+      "source": "stable",
+      "group": "development"
+    },
+    "go": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gradle": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gtk4": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gtk4-layer-shell": {
+      "source": "stable",
+      "group": "development"
+    },
+    "huggingface-hub": {
+      "group": "development",
+      "source": "stable",
+      "attribute": "python313Packages.huggingface-hub"
+    },
+    "kotlin": {
+      "source": "stable",
+      "group": "development"
+    },
+    "libtool": {
+      "source": "stable",
+      "group": "development"
+    },
+    "lldb": {
+      "source": "stable",
+      "group": "development"
+    },
+    "lua": {
+      "source": "stable",
+      "group": "development"
+    },
+    "luarocks": {
+      "source": "stable",
+      "group": "development"
+    },
+    "m4": {
+      "source": "stable",
+      "group": "development"
+    },
+    "maven": {
+      "source": "stable",
+      "group": "development"
+    },
+    "meson": {
+      "source": "stable",
+      "group": "development"
+    },
+    "nasm": {
+      "source": "stable",
+      "group": "development"
+    },
+    "ninja": {
+      "source": "stable",
+      "group": "development"
+    },
+    "nodejs": {
+      "source": "stable",
+      "group": "development"
+    },
+    "patchelf": {
+      "source": "stable",
+      "group": "development"
+    },
+    "perl": {
+      "source": "stable",
+      "group": "development"
+    },
+    "php": {
+      "source": "stable",
+      "group": "development"
+    },
+    "pkg-config": {
+      "source": "stable",
+      "group": "development"
+    },
+    "pnpm": {
+      "source": "stable",
+      "group": "development"
+    },
+    "protobuf": {
+      "source": "stable",
+      "group": "development"
+    },
+    "python3": {
+      "source": "stable",
+      "group": "development",
+      "role": "interpreter"
+    },
+    "ruby": {
+      "source": "stable",
+      "group": "development"
+    },
+    "rust-rover": {
+      "attribute": "jetbrains.rust-rover",
+      "source": "stable",
+      "group": "development",
+      "release": {
+        "buildNumber": "263.9005.96",
+        "hash": "sha256-WNL3M5/N8V1aP+RkGTZKrfeBLpUae4gizKBHs278B5I=",
+        "url": "https://download.jetbrains.com/rustrover/RustRover-2026.3.3.tar.gz",
+        "version": "2026.3.3"
+      },
+      "type": "archive"
+    },
+    "rustup": {
+      "source": "stable",
+      "group": "development"
+    },
+    "shaderc": {
+      "source": "stable",
+      "group": "development"
+    },
+    "shellcheck": {
+      "source": "stable",
+      "group": "development"
+    },
+    "typescript": {
+      "source": "stable",
+      "group": "development"
+    },
+    "uv": {
+      "source": "stable",
+      "group": "development"
+    },
+    "vulkan-tools": {
+      "source": "stable",
+      "group": "development"
+    },
+    "wayland": {
+      "source": "stable",
+      "group": "development"
+    },
+    "wayland-scanner": {
+      "source": "stable",
+      "group": "development"
+    },
+    "zig": {
+      "source": "stable",
+      "group": "development"
+    },
+    "gdlauncher-carbon": {
+      "source": "stable",
+      "group": "games",
+      "release": {
+        "hash": "sha256-3XwB8zPOX83zxpPiRtLoKb+CBJF6ax7y3WfQyEXbAzY=",
+        "url": "https://cdn-raw.gdl.gg/launcher/GDLauncher__2.0.40__linux__x64.AppImage",
+        "version": "2.0.40"
+      },
+      "type": "appimage"
+    },
+    "flameshot": {
+      "source": "stable",
+      "group": "graphics",
+      "role": "capture"
+    },
+    "grim": {
+      "source": "stable",
+      "group": "graphics"
+    },
+    "ayugram-desktop": {
+      "source": "unstable",
+      "group": "internet"
+    },
+    "discord": {
+      "source": "stable",
+      "group": "internet",
+      "desktop": "com.discord.libdiscord.desktop",
+      "mimeTypes": [
+        "x-scheme-handler/discord"
+      ]
+    },
+    "firefox": {
+      "source": "stable",
+      "group": "internet",
+      "module": "browser.nix",
+      "role": "browser"
+    },
+    "xpipe": {
+      "archiveHash": "sha256-bFMHM4FRh79w7qdxxxXm+fqns+wMHyh8V6seYlacSUU=",
+      "expectedVersion": "25.4",
+      "source": "stable",
+      "group": "remote",
+      "repo": "xpipe-io/xpipe",
+      "title": "XPipe",
+      "url": "https://github.com/{repo}/releases/download/{version}/xpipe-portable-linux-x86_64.tar.gz",
+      "type": "fetchzip"
+    },
+    "curl": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "git": {
+      "source": "stable",
+      "group": "terminal",
+      "role": "vcs",
+      "helper": "git-credential-libsecret",
+      "helperSource": "share/git/contrib/credential/libsecret/git-credential-libsecret.c",
+      "recipe": "credential-helper.nix"
+    },
+    "htop": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "jq": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "nano": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "pciutils": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "unzip": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "zip": {
+      "source": "stable",
+      "group": "terminal"
+    },
+    "celluloid": {
+      "source": "stable",
+      "group": "video",
+      "desktop": "io.github.celluloid_player.Celluloid.desktop",
+      "mimeTypes": [
+        "video/3gp",
+        "video/3gpp",
+        "video/3gpp2",
+        "video/divx",
+        "video/dv",
+        "video/fli",
+        "video/flv",
+        "video/mp2t",
+        "video/mp4",
+        "video/mp4v-es",
+        "video/mpeg",
+        "video/mpeg-system",
+        "video/msvideo",
+        "video/ogg",
+        "video/quicktime",
+        "video/vnd.mpegurl",
+        "video/vnd.rn-realvideo",
+        "video/webm",
+        "video/x-avi",
+        "video/x-flc",
+        "video/x-fli",
+        "video/x-flv",
+        "video/x-m4v",
+        "video/x-matroska",
+        "video/x-mpeg",
+        "video/x-mpeg-system",
+        "video/x-mpeg2",
+        "video/x-ms-asf",
+        "video/x-ms-wm",
+        "video/x-ms-wmv",
+        "video/x-ms-wmx",
+        "video/x-msvideo",
+        "video/x-nsv",
+        "video/x-ogm+ogg",
+        "video/x-theora",
+        "video/x-theora+ogg"
+      ]
+    },
+    "gpu-screen-recorder-ui": {
+      "expectedVersion": "2.0.1",
+      "source": "unstable",
+      "group": "video",
+      "role": "recorder",
+      "directory": "gpu-screen-recorder",
+      "command": "gsr-ui",
+      "control": "gsr-ui-cli",
+      "fallback": "river",
+      "wrapper": "mosaic-overlay"
+    },
+    "corefonts": {
+      "source": "stable",
+      "role": "font"
+    },
+    "dejavu_fonts": {
+      "source": "stable",
+      "role": "font"
+    },
+    "jdk": {
+      "source": "stable",
+      "role": "vm",
+      "option": "java",
+      "home": "lib/openjdk"
+    },
+    "labwc": {
+      "source": "unstable",
+      "hash": "sha256-L5PsNd/uiVGnU15DhWX/v9vKSkO4VhgOGV1HtcAzd5A=",
+      "version": "0.20.3",
+      "repo": "labwc/labwc",
+      "title": "Labwc",
+      "type": "github",
+      "patches": {
+        "0.20.3": [
+          {
+            "input": "vibeshell",
+            "path": "patches/labwc-force-close.patch"
+          },
+          {
+            "input": "vibeshell",
+            "path": "patches/labwc-auto-fullscreen.patch"
+          }
+        ]
+      },
+      "role": "compositor",
+      "label": "Labwc"
+    },
+    "networkmanagerapplet": {
+      "source": "stable",
+      "program": "nm-applet"
+    },
+    "noto-fonts": {
+      "source": "stable",
+      "role": "font"
+    },
+    "noto-fonts-color-emoji": {
+      "source": "stable",
+      "role": "font"
+    },
+    "polkit_gnome": {
+      "source": "stable",
+      "role": "agent",
+      "executable": "libexec/polkit-gnome-authentication-agent-1"
+    },
+    "proton-ge-bin": {
+      "archiveHash": "7a5212a5ef8329daebd726afa45db6281f8e9d7d7b1f9da17db3020f8c22bff1",
+      "expectedVersion": "GE-Proton11-20",
+      "source": "stable",
+      "repo": "GloriousEggroll/proton-ge-custom",
+      "title": "GE-Proton",
+      "url": "https://github.com/{repo}/releases/download/{version}/{version}-x86_64.tar.gz",
+      "type": "tarball",
+      "rename": {
+        "file": "$steamcompattool/compatibilitytool.vdf",
+        "to": "GE-Proton"
+      },
+      "role": "compatibility",
+      "output": "steamcompattool"
+    },
+    "samsung-unified-linux-driver": {
+      "source": "stable",
+      "role": "printer"
+    },
+    "slurp": {
+      "source": "stable"
+    },
+    "splix": {
+      "source": "stable",
+      "role": "printer"
+    },
+    "steam": {
+      "source": "stable",
+      "program": "steam"
+    },
+    "tuigreet": {
+      "source": "stable",
+      "role": "greeter"
+    },
+    "uwsm": {
+      "source": "stable",
+      "role": "session"
+    },
+    "wineMosaic": {
+      "source": "stable",
+      "attribute": "wineWow64Packages.stable",
+      "module": "compatibility.nix",
+      "requires": [
+        "umu-launcher",
+        "proton-ge-bin",
+        "python3"
+      ],
+      "role": "runtime",
+      "binary": "wine",
+      "sources": "pkgs/applications/emulators/wine/sources.nix",
+      "launcher": "proton-launch.py",
+      "setup": "mosaic-claude-setup",
+      "wrapper": "mosaic-umu-run",
+      "desktopScript": "wine-desktop.sh",
+      "installerScript": "wine-setup.sh",
+      "runtimeFlag": "--wine",
+      "installerFlag": "--claude-installer"
+    },
+    "xdg-desktop-portal-gtk": {
+      "source": "stable",
+      "role": "portal"
+    },
+    "xdg-desktop-portal-wlr": {
+      "source": "stable"
+    },
+    "vista-fonts": {
+      "source": "stable",
+      "role": "fontSubset",
+      "family": "calibri"
+    }
+  },
+  "local": {
+    "basalt": {
+      "hash": "sha256-OTJQ0MIOd+ZIZ/se3BG5cD1dMdTqEpNDtQAHBRWFT9w=",
+      "version": "0.11.0",
+      "url": "https://github.com/jesdga95/basalt/releases/download/v{version}/basalt-v{version}-linux-x64.tar.gz",
+      "recipe": "modules/applications/binary-bundle.nix",
+      "pname": "basalt",
+      "homepage": "https://github.com/jesdga95/basalt",
+      "description": "Basalt local LLM engine for NVIDIA Blackwell"
+    },
+    "mosaic-updater": {
+      "version": "0.2.0",
+      "recipe": "tools/mosaic-updater/package.nix",
+      "pname": "mosaic-updater",
+      "desktop": "org.mosaic.Updater.desktop"
+    }
+  },
+  "libraries": [
+    "glib",
+    "gtk3",
+    "gtk4",
+    "gtk4-layer-shell",
+    "cairo",
+    "pango",
+    "gdk-pixbuf",
+    "graphene",
+    "fontconfig",
+    "freetype",
+    "harfbuzz",
+    "dbus",
+    "libnotify",
+    "wayland",
+    "wayland-protocols",
+    "libxkbcommon",
+    "libx11",
+    "libxcb",
+    "libxcursor",
+    "libxrandr",
+    "libxi",
+    "libxinerama",
+    "libxext",
+    "libxfixes",
+    "libxrender",
+    "libxpresent",
+    "libxtst",
+    "libxscrnsaver",
+    "libxxf86vm",
+    "libxdamage",
+    "libxcomposite",
+    "libxkbfile",
+    "xorgproto",
+    "libdecor",
+    "vulkan-loader",
+    "vulkan-headers",
+    "libGL",
+    "libglvnd",
+    "libdrm",
+    "mesa",
+    "glfw",
+    "SDL2",
+    "sdl3",
+    "libGLU",
+    "libepoxy",
+    "libva",
+    "shaderc",
+    "glm",
+    "alsa-lib",
+    "pipewire",
+    "libpulseaudio",
+    "jack2",
+    "libsndfile",
+    "libsamplerate",
+    "opus",
+    "libvorbis",
+    "flac",
+    "libogg",
+    "speex",
+    "openal",
+    "ffmpeg-headless",
+    "systemd",
+    "hidapi",
+    "libusb1",
+    "libinput",
+    "libevdev",
+    "openssl",
+    "curl",
+    "libssh2",
+    "libsodium",
+    "libnghttp2",
+    "libssh",
+    "libgit2",
+    "libuv",
+    "libevent",
+    "zlib",
+    "zstd",
+    "bzip2",
+    "xz",
+    "lz4",
+    "brotli",
+    "libarchive",
+    "libzip",
+    "libpng",
+    "libjpeg",
+    "libwebp",
+    "libtiff",
+    "libavif",
+    "giflib",
+    "sqlite",
+    "libpq",
+    "libmysqlclient",
+    "libffi",
+    "libxml2",
+    "libxslt",
+    "pcre2",
+    "icu",
+    "expat",
+    "libyaml",
+    "json_c",
+    "jsoncpp",
+    "protobuf",
+    "grpc",
+    "libunwind",
+    "liburing",
+    "libuuid",
+    "libcap",
+    "libbsd",
+    "readline",
+    "ncurses",
+    "gmp",
+    "mpfr",
+    "boost",
+    "eigen",
+    "fmt",
+    "spdlog",
+    "tbb",
+    "python3",
+    "lua",
+    "ruby",
+    "nodejs-slim"
+  ],
+  "choices": {},
+  "shell": {
+    "input": "vibeshell",
+    "attribute": "desktop-fast",
+    "name": "mosaic-shell-tools",
+    "title": "VibeShell",
+    "fileManager": "org.mosaic.Files.desktop",
+    "backend": "mosaic-services",
+    "panel": "mosaic-shell",
+    "picker": "mosaic-share-picker",
+    "type": "flake",
+    "repo": "cazmusw/VibeShell",
+    "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
+    "rev": "6db87d3ffadb0ebcd419129f2a7df3ca6a7b8532",
+    "narHash": "sha256-6byY3ibapmmURhlxj1Dj9u6Ve58j/3Mxh0TNILpCGYs=",
+    "previousEditors": [
+      "code.desktop",
+      "com.visualstudio.code.desktop"
+    ],
+    "previousManagers": [
+      "thunar.desktop",
+      "org.xfce.Thunar.desktop"
+    ]
+  },
+  "editor": {
+    "buildNumber": "263.9005.84",
+    "category": "Development",
+    "name": "idea",
+    "sha256": "c19461659dc07ec581cb4e43b8ad1849a4242bd90b574395187748cc1e879070",
+    "title": "IntelliJ IDEA Ultimate",
+    "version": "2026.3.2",
+    "url": "https://download.jetbrains.com/idea/ideaIU-{version}.tar.gz",
+    "attribute": "jetbrains.idea",
+    "windowClass": "jetbrains-idea",
+    "module": "editor.nix",
+    "mimeTypes": [
+      "text/plain",
+      "text/markdown",
+      "text/x-log",
+      "application/x-shellscript",
+      "text/x-python",
+      "text/x-python3",
+      "text/rust",
+      "text/x-java",
+      "text/x-kotlin",
+      "text/x-csrc",
+      "text/x-c++src",
+      "text/x-chdr",
+      "text/x-c++hdr",
+      "application/json",
+      "application/schema+json",
+      "application/toml",
+      "application/xml",
+      "application/yaml"
+    ],
+    "productCode": "IIU"
+  },
+  "appImages": [
+    {
+      "category": "Office",
+      "name": "deckcraft",
+      "sha256": "eb68ab12287e12c6d2ff9b2a8cd928a944f62e318762f8cc74d79037a24cddd3",
+      "title": "DeckCraft",
+      "version": "0.21.0",
+      "repo": "storytold/deckcraft",
+      "url": "https://github.com/{repo}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+    },
+    {
+      "category": "Office",
+      "name": "gridcraft",
+      "sha256": "1dbbf8f11a7a3af6dff2b7d094107a26e2ff2a5014d5fb9a9553707c0f1d2235",
+      "title": "GridCraft",
+      "version": "0.20.0",
+      "repo": "storytold/gridcraft",
+      "url": "https://github.com/{repo}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+    },
+    {
+      "category": "Office",
+      "name": "wordcraft",
+      "sha256": "976e2aef6a73c3729927cb514b82968ff16f1710932f8f2ded6cc97d3277dd7b",
+      "title": "WordCraft",
+      "version": "0.22.0",
+      "repo": "storytold/wordcraft",
+      "url": "https://github.com/{repo}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage",
+      "desktop": "wordcraft.desktop",
+      "mimeTypes": [
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword"
+      ]
+    },
+    {
+      "category": "Graphics",
+      "name": "photocraft",
+      "sha256": "997155e6c0eeec84b90011f5d2e409414d730b9e62dc17b203ffb18edcb899fa",
+      "title": "PhotoCraft",
+      "version": "0.24.6",
+      "repo": "storytold/photocraft",
+      "url": "https://github.com/{repo}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+    },
+    {
+      "category": "Office",
+      "name": "pdfcraft",
+      "sha256": "8d92fda7d2f6d0c61cb753f025454197a5f4b6d0fe90fa6ce887fd2a0a7a5459",
+      "title": "PdfCraft",
+      "version": "0.23.2",
+      "repo": "storytold/pdfcraft",
+      "url": "https://github.com/{repo}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+    }
+  ],
+  "modules": [
+    "packages.nix",
+    "appimages.nix",
+    "printing.nix",
+    "screenshots.nix"
+  ],
+  "desktopModules": [
+    "session.nix",
+    "authentication.nix",
+    "portals.nix",
+    "theme.nix",
+    "compositor.nix",
+    "notifications.nix",
+    "shell.nix"
+  ],
+  "updater": {
+    "search": "tools/mosaic-updater/packages.nix",
+    "catalog": "mosaic-updater/catalog.json"
+  }
+}

@@ -18,15 +18,8 @@ from urllib.request import Request, urlopen
 
 NIX = ("nix", "--extra-experimental-features", "nix-command flakes")
 INSTALLED_LOCAL = Path("/etc/nixos/local")
-PIN_FILES = ("flake.nix", "flake.lock", "versions/updates.json")
-SETTINGS = "versions/updates.json"
-REPOSITORIES = {
-    "labwc": "labwc/labwc",
-    "proton-ge-bin": "GloriousEggroll/proton-ge-custom",
-    "xpipe": "xpipe-io/xpipe",
-    **{f"{name}craft": f"storytold/{name}craft"
-       for name in ("deck", "grid", "word", "photo", "pdf")},
-}
+SOURCES = "settings/package-sources.json"
+PIN_FILES = ("flake.nix", "flake.lock", SOURCES)
 NIX_OUTPUTS = re.compile(r"-(?:bin|out|dev|doc|man|lib|info|steamcompattool)$")
 VERSION_PARTS = re.compile(r"[0-9]+|[a-z]+")
 USER_AGENT = {"User-Agent": "Mosaic-Updater/0.1"}
@@ -187,32 +180,49 @@ def github_release(repo):
     return location.removeprefix(prefix), None
 
 
-def upstream(name):
-    if name == "idea":
-        result = request("https://data.services.jetbrains.com/products/releases?code=IIU&latest=true&type=release")
-        release = result["IIU"][0]
+def release_entry(manifest, name):
+    if name == manifest["shell"]["name"]:
+        return manifest["shell"]
+    if name == manifest.get("editor", {}).get("name"):
+        return manifest["editor"]
+    if name in manifest["packages"]:
+        return manifest["packages"][name]
+    for app in manifest["appImages"]:
+        if app["name"] == name:
+            return app
+    raise ValueError(f"Нет записи {name} в {SOURCES}")
+
+
+def upstream(name, entry):
+    if entry.get("type") == "flake":
+        url = f"github:{entry['repo']}?ref={entry['ref']}"
+        locked = json.loads(command(*NIX, "flake", "metadata", "--refresh", "--json",
+                                    "--no-write-lock-file", url))["locked"]
+        rev = locked["rev"]
+        return Release(rev[:7], url, locked["narHash"], rev)
+    if "productCode" in entry:
+        code = entry["productCode"]
+        result = request(f"https://data.services.jetbrains.com/products/releases?code={code}&latest=true&type=release")
+        release = result[code][0]
         build = release["build"]
         download = release["downloads"]["linux"]
         if not re.fullmatch(r"[0-9.]+", build):
             raise ValueError("JetBrains вернул неизвестный формат номера сборки")
         version = release["version"]
-        url = f"https://download.jetbrains.com/idea/idea-{version}.tar.gz"
+        url = entry["url"].replace("{version}", version)
         digest = request(download["checksumLink"], as_json=False).split()[0] if download["link"] == url else ""
         return Release(version, url, digest, build)
 
-    repo = REPOSITORIES[name]
+    repo = entry["repo"]
     tag, assets = github_release(repo)
     version = tag.removeprefix("v")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,62}", version):
         raise ValueError("Неподдерживаемый тег выпуска")
-    if name == "labwc":
+    if entry.get("type") == "github":
         return Release(version, f"https://github.com/{repo}/archive/refs/tags/{tag}.tar.gz")
-    filename = {
-        "xpipe": f"xpipe-portable-linux-x86_64.tar.gz",
-        "proton-ge-bin": f"{tag}-x86_64.tar.gz",
-    }.get(name, f"{name}-{version}-linux-x86_64.AppImage")
-    path = f"/{repo}/releases/download/{tag}/{filename}"
-    url = f"https://github.com{path}"
+    url = entry["url"].replace("{repo}", repo).replace("{name}", name).replace("{version}", version)
+    path = url.removeprefix("https://github.com")
+    filename = path.rsplit("/", 1)[-1]
     if assets is None:
         page = request(f"https://github.com/{repo}/releases/expanded_assets/{tag}", as_json=False)
         if f'href="{path}"' in page:
@@ -256,7 +266,8 @@ def compare_sources(root, rows):
     names = {row.name for row in rows.values() if row.source == "upstream"}
     errors = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        pending = {pool.submit(upstream, name): name for name in names}
+        manifest = json.loads((root / SOURCES).read_bytes())
+        pending = {pool.submit(upstream, name, release_entry(manifest, name)): name for name in names}
         try:
             with tempfile.TemporaryDirectory(prefix="mosaic-updates-") as directory:
                 staged = Path(directory) / "config"
@@ -272,7 +283,7 @@ def compare_sources(root, rows):
             name = pending[future]
             try:
                 releases[name] = future.result()
-            except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+            except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError) as error:
                 errors[name] = str(error)
 
     result = {}
@@ -289,7 +300,7 @@ def compare_sources(root, rows):
             newer, error = "", ""
         if row.source and not newer and not error:
             error = "Источник не сообщил версию для этого пакета."
-        if name == "mosaic-shell-tools":
+        if name == manifest["shell"]["name"]:
             update = bool(newer and newer != row.configured)
         else:
             update = bool(newer and version_key(newer) > version_key(row.configured))
@@ -306,19 +317,22 @@ def hash_file(release, unpack):
     return result["hash"]
 
 
-def pin(name, release):
-    if name == "labwc":
+def pin(entry, release):
+    kind = entry.get("type")
+    if kind == "flake":
+        return {"rev": release.build, "narHash": release.digest}
+    if kind == "github":
         return {"version": release.version, "hash": hash_file(release, True)}
-    if name in ("proton-ge-bin", "xpipe"):
-        return {"expectedVersion": release.version, "archiveHash": hash_file(release, name == "xpipe")}
+    if kind in ("tarball", "fetchzip"):
+        return {"expectedVersion": release.version, "archiveHash": hash_file(release, kind == "fetchzip")}
     result = {"version": release.version, "sha256": hash_file(release, False)}
-    if name == "idea":
+    if "productCode" in entry:
         result["buildNumber"] = release.build
     return result
 
 
 def write_update(root, item, release):
-    target = SETTINGS if release else "flake.lock"
+    target = SOURCES if release else "flake.lock"
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mosaic-updater"
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = hashlib.sha256(os.fsencode(root)).hexdigest()
@@ -331,9 +345,10 @@ def write_update(root, item, release):
             if catalog(staged)[item.name]["version"] != item.configured:
                 raise RuntimeError("Выбранная версия в конфиге изменилась. Повтори проверку.")
             if release:
-                updates = json.loads(original[SETTINGS])
-                updates[item.name] = pin(item.name, release)
-                (staged / SETTINGS).write_text(json.dumps(updates, indent=2) + "\n")
+                updates = json.loads(original[SOURCES])
+                entry = release_entry(updates, item.name)
+                entry.update(pin(entry, release))
+                (staged / SOURCES).write_text(json.dumps(updates, indent=2) + "\n")
             else:
                 update_inputs(staged, item.source)
             resolved = catalog(staged)
@@ -358,7 +373,6 @@ def write_update(root, item, release):
             return resolved
 
 
-SOURCES = "settings/package-sources.json"
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*")
 PAGE = 24
 
@@ -386,7 +400,7 @@ def package_sources(root):
     path = root / SOURCES
     if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
         raise ValueError(f"Нужен обычный файл {SOURCES}. Открой актуальную копию NIXOS-CONFIG.")
-    values = json.loads(path.read_bytes())
+    values = json.loads(path.read_bytes()).get("choices")
     if not isinstance(values, dict) or any(
         not PACKAGE_NAME.fullmatch(key) or value not in ("stable", "unstable")
         for key, value in values.items()
@@ -450,8 +464,7 @@ def write_package(root, package, remove=False):
     with (cache / f"{key}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         package_sources(root)
-        paths = (*PIN_FILES, SOURCES, "settings/package-groups.nix", "versions/packages.nix")
-        original = {name: (root / name).read_bytes() for name in paths}
+        original = {name: (root / name).read_bytes() for name in PIN_FILES}
         with tempfile.TemporaryDirectory(prefix="mosaic-packages-") as directory:
             staged = Path(directory) / "config"
             stage(root, staged)
@@ -467,7 +480,9 @@ def write_package(root, package, remove=False):
                 if package.blocked:
                     raise ValueError(package.blocked)
                 choices[package.name] = package.preferred
-            content = json.dumps(choices, indent=2, sort_keys=True) + "\n"
+            manifest = json.loads(original[SOURCES])
+            manifest["choices"] = choices
+            content = json.dumps(manifest, indent=2) + "\n"
             (staged / SOURCES).write_text(content)
             resolved = catalog(staged)
             if not remove and resolved.get(package.name, {}).get("version") != package.version:

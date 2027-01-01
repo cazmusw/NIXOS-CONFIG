@@ -4,44 +4,39 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
-    nixpkgs-chatgpt.url = "github:NixOS/nixpkgs/nixos-26.11";
-    vibeshell.url = "github:cazmusw/VibeShell?ref=dot/vibeshell-architecture-20261221-115422-7911156828";
+    nixpkgs-extra.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
   outputs = inputs@{ nixpkgs, ... }:
     let
       system = "x86_64-linux";
-      updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
-
+      inherit (versions) shell updater;
+      desktop = builtins.getFlake "github:${shell.repo}/${shell.rev}?narHash=${shell.narHash}";
       versions = import ./versions;
-      packagesBySource = import ./tools/mosaic-updater/packages.nix { inherit inputs system; };
+      packagesBySource = import (./. + "/${updater.search}") { inherit inputs system; };
       channels = { stable = "nixpkgs"; unstable = "nixpkgs-unstable"; };
     in {
-      packages.${system} = let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; in {
-        mosaic-updater = updater pkgs;
-        basalt = pkgs.callPackage ./modules/applications/basalt.nix {};
-        bb-ide = pkgs.callPackage ./modules/applications/bb.nix {};
-      };
+      packages.${system} =
+        let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+        in builtins.mapAttrs (name: release:
+          pkgs.callPackage (./. + "/${release.recipe}") { inherit release; }) versions.local;
       mosaicPackageSearch = packagesBySource.search;
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.mosaicSelected = packagesBySource.selected;
-        specialArgs.vibeshell = inputs.vibeshell.packages.${system}.desktop-fast;
+        specialArgs.desktopShell = desktop.packages.${system}.${shell.attribute};
         modules = [
           ./hosts/nixos
-          ({ pkgs, ... }: {
-            nixpkgs.overlays = [ (import ./overlays/applications.nix { inherit inputs system; }) ];
-            environment.systemPackages = [
-              (updater pkgs)
-              inputs.self.packages.${system}.bb-ide
-              inputs.self.packages.${system}.basalt
-              pkgs.python313Packages.huggingface-hub
-            ];
-            xdg.mime.defaultApplications."x-scheme-handler/discord" = "com.discord.libdiscord.desktop";
-            environment.etc."mosaic-updater/catalog.json".text =
+          {
+            nixpkgs.overlays = [ (import ./overlays/applications.nix {
+              inherit system;
+              inputs = inputs // { ${shell.input} = desktop; };
+            }) ];
+            environment.systemPackages = builtins.attrValues inputs.self.packages.${system};
+            environment.etc.${updater.catalog}.text =
               builtins.toJSON inputs.self.mosaicUpdaterCatalog;
-          })
+          }
         ];
       };
       mosaicUpdaterCatalog =
@@ -56,32 +51,23 @@
           }) installed);
           configuredRows = builtins.mapAttrs (name: config: {
             version = pkgs.${name}.version or "";
-            title = name;
-            source = channels.${config.source} or config.source;
+            title = config.title or name;
+            source = if config ? repo then "upstream" else channels.${config.source} or config.source;
           }) versions.packages;
           pins = builtins.listToAttrs (map (entry: {
             inherit (entry) name;
             value = { inherit (entry) title version; source = "upstream"; };
-          }) (versions.craft ++ [ versions.idea ]));
+          }) (versions.appImages ++ nixpkgs.lib.optional (versions ? editor) versions.editor));
           selections = builtins.mapAttrs (name: pkg: {
             title = name;
             version = pkg.version;
             source = channels.${packagesBySource.choices.${name}};
           }) packagesBySource.selected;
         in packageRows // configuredRows // pins // selections // {
-
-          basalt = { title = "Basalt"; version = inputs.self.packages.${system}.basalt.version; source = "jesdga95/basalt"; };
-          labwc = { title = "Labwc"; version = pkgs.labwc.version; source = "upstream"; };
-          "proton-ge-bin" = {
-            title = "GE-Proton";
-            version = pkgs.proton-ge-bin.version;
+          ${shell.name} = {
+            inherit (shell) title;
+            version = builtins.substring 0 7 shell.rev;
             source = "upstream";
-          };
-          xpipe = { title = "XPipe"; version = pkgs.xpipe.version; source = "upstream"; };
-          "mosaic-shell-tools" = {
-            title = "VibeShell";
-            version = inputs.vibeshell.shortRev or inputs.vibeshell.rev or "local";
-            source = "vibeshell";
           };
         };
     };

@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,10 +11,13 @@ from test_updater_paths import backend
 class UpdateSourcesTest(unittest.TestCase):
     def compare(self, rows, release, candidates):
         with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / backend.SOURCES
+            path.parent.mkdir()
+            path.write_bytes((Path(__file__).resolve().parents[1] / backend.SOURCES).read_bytes())
             with (patch.object(backend, "stage"),
                   patch.object(backend, "update_inputs"),
                   patch.object(backend, "catalog", return_value=candidates),
-                  patch.object(backend, "upstream", side_effect=lambda _: release())):
+                  patch.object(backend, "upstream", side_effect=lambda *_: release())):
                 return backend.compare_sources(Path(directory), rows)[0]
 
     def test_equal_release_still_reports_latest_version(self):
@@ -52,6 +56,24 @@ class UpdateSourcesTest(unittest.TestCase):
         with (patch.object(backend, "request", side_effect=request),
               patch.object(backend, "urlopen") as open_url):
             open_url.return_value.__enter__.return_value.geturl.return_value = f"{project}/tag/v0.20.0"
-            release = backend.upstream("gridcraft")
+            manifest = json.loads((Path(__file__).resolve().parents[1] / backend.SOURCES).read_bytes())
+            release = backend.upstream("gridcraft", backend.release_entry(manifest, "gridcraft"))
         self.assertEqual(release.version, "0.20.0")
         self.assertEqual(release.url, "https://github.com" + asset)
+
+    def test_shell_pin_keeps_full_revision_and_hash(self):
+        manifest = json.loads((Path(__file__).resolve().parents[1] / backend.SOURCES).read_bytes())
+        entry = manifest["shell"]
+        locked = {"rev": "a" * 40, "narHash": "sha256-example"}
+        with patch.object(backend, "command", return_value=json.dumps({"locked": locked})):
+            release = backend.upstream(entry["name"], entry)
+        self.assertEqual(release.version, "aaaaaaa")
+        self.assertEqual(backend.pin(entry, release), locked)
+
+    def test_archive_update_uses_type_instead_of_name(self):
+        release = backend.Release("1.2", "https://example.org/release")
+        with patch.object(backend, "hash_file", return_value="digest") as calculate:
+            for kind in ("fetchzip", "tarball"):
+                result = backend.pin({"type": kind}, release)
+                self.assertEqual(result, {"expectedVersion": "1.2", "archiveHash": "digest"})
+                calculate.assert_called_with(release, kind == "fetchzip")

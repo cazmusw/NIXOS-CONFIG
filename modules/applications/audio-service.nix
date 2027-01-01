@@ -1,8 +1,9 @@
 { lib, pkgs, mosaicSelected, ... }:
 let
-  effects = mosaicSelected.easyeffects or pkgs.easyeffects;
-  localSettings = ../../settings/easyeffects-local.nix;
-  settings = lib.recursiveUpdate (import ../../settings/easyeffects.nix)
+  inherit ((import ../../versions).roles.effects) name settings;
+  effects = mosaicSelected.${name} or pkgs.${name};
+  localSettings = ../../settings + "/${name}-local.nix";
+  configFiles = lib.recursiveUpdate (import (../../settings + "/${settings}"))
     (if builtins.pathExists localSettings then import localSettings else {});
   commands = lib.concatStringsSep "\n" (lib.flatten (
     lib.mapAttrsToList (file: groups:
@@ -22,26 +23,26 @@ let
           ''
         ) values
       ) groups
-    ) settings
+    ) configFiles
   ));
-  applySettings = pkgs.writeShellScript "easyeffects-nixos-settings" ''
+  applySettings = pkgs.writeShellScript "${name}-nixos-settings" ''
     set -euo pipefail
     umask 077
-    config_dir="''${XDG_CONFIG_HOME:-$HOME/.config}/easyeffects/db"
+    config_dir="''${XDG_CONFIG_HOME:-$HOME/.config}/${name}/db"
     ${pkgs.coreutils}/bin/mkdir -p "$config_dir"
     ${commands}
   '';
 in {
-  systemd.user.services.easyeffects = {
-    description = "EasyEffects audio processing";
+  systemd.user.services.${name} = {
+    description = "Audio processing";
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" "pipewire.service" ];
     wants = [ "pipewire.service" "wireplumber.service" ];
     after = [ "graphical-session.target" "pipewire.service" "wireplumber.service" ];
     serviceConfig = {
       ExecStartPre = "${applySettings}";
-      ExecStart = "${effects}/bin/easyeffects --service-mode --hide-window";
-      ExecStop = "${effects}/bin/easyeffects --quit";
+      ExecStart = "${effects}/bin/${name} --service-mode --hide-window";
+      ExecStop = "${effects}/bin/${name} --quit";
       KillMode = "mixed";
       TimeoutStopSec = 10;
       Restart = "on-failure";
