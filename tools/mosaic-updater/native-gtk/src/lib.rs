@@ -167,6 +167,7 @@ fn populate(shell: &Shell) {
         gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .min_content_width(220)
+            .width_request(220)
             .child(&side)
             .build(),
         "side_scroll",

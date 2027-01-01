@@ -1,7 +1,9 @@
-//! Native companion to the v1 Windows catalog. No interpreter, shell or code execution.
+//! Native companion to the v1 Windows catalog with guarded managed-launch candidate.
 mod classifier;
 mod downloads;
 mod lifecycle;
+mod maintenance;
+mod managed_launch;
 use rusqlite::{
     backup::{Backup, StepResult},
     limits::Limit,
@@ -285,11 +287,7 @@ fn backup(source: &Connection, root: &Path) -> R<Value> {
     File::open(&base)?.sync_all()?;
     Ok(json!({"backup":finalp,"scope":"database-only"}))
 }
-fn run() -> R<Value> {
-    let mut args: Vec<String> = env::args_os()
-        .skip(1)
-        .map(|a| a.into_string().map_err(|_| "invalid UTF-8 argument"))
-        .collect::<Result<_, _>>()?;
+fn run_args(mut args: Vec<String>) -> R<Value> {
     if let [cmd, sep, path] = args.as_slice() {
         if cmd == "--inspect" && sep == "--" {
             return classifier::inspect(Path::new(path));
@@ -303,6 +301,9 @@ fn run() -> R<Value> {
         .is_some_and(|x| matches!(x.as_str(), "--identity" | "--identity-preview"))
     {
         return lifecycle::identity_command(&args);
+    }
+    if args.first().is_some_and(|x| x == "--maintenance") {
+        return maintenance::command(&args[1..]);
     }
     let mut confirmed = false;
     let mut spec = None;
@@ -411,8 +412,21 @@ fn run() -> R<Value> {
     Ok(v)
 }
 fn main() {
-    match run() {
-        Ok(v) => println!("{v}"),
+    let args: R<Vec<String>> = env::args_os()
+        .skip(1)
+        .map(|a| a.into_string().map_err(|_| "invalid UTF-8 argument".into()))
+        .collect();
+    let result = args.and_then(|mut args| {
+        if args.first().is_some_and(|x| x == "--managed") {
+            args.remove(0);
+            managed_launch::dispatch(args)
+        } else {
+            println!("{}", run_args(args)?);
+            Ok(0)
+        }
+    });
+    match result {
+        Ok(status) => std::process::exit(status),
         Err(e) => {
             eprintln!("Mosaic Windows: {e}");
             std::process::exit(2)

@@ -88,11 +88,11 @@ jobs:
         run: |
           python3 -VV
           python3 -B -m unittest discover -s tests -v
-      - name: Checkout exact pre-Apps base for failure comparison
+      - name: Checkout exact task owner base for failure comparison
         if: ${{ !cancelled() && steps.python.outcome == 'failure' }}
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: 7611d54dc14202f9d370c4183a27f5254e513aeb
+          ref: 687edd66f8b0f5c37c82aeca4df26ae9ccbc958f
           path: .mosaic-ci-baseline
           persist-credentials: false
       - name: Compare original Windows/Proton suites on the same runner, without reclassifying failures
@@ -102,12 +102,13 @@ jobs:
         run: |
           set -euo pipefail
           baseline="$GITHUB_WORKSPACE/.mosaic-ci-baseline"
-          test "$(git -C "$baseline" rev-parse HEAD)" = 7611d54dc14202f9d370c4183a27f5254e513aeb
+          test "$(git -C "$baseline" rev-parse HEAD)" = 687edd66f8b0f5c37c82aeca4df26ae9ccbc958f
           python3 -VV
           # Identical runner, interpreter, test modules and launcher implementation.
           # Print genuine failures for both revisions; never convert the full-suite failure to PASS.
-          for path in modules/applications/proton-launch.py modules/applications/windows; do
-            git diff --no-index --exit-code -- "$baseline/$path" "$GITHUB_WORKSPACE/${path/applications/compatibility}"
+          for path in modules/compatibility/proton-launch.py modules/compatibility/windows \
+                      tests/test_mosaic_windows_lifecycle.py tests/test_proton_launch.py; do
+            git diff --no-index --exit-code -- "$baseline/$path" "$GITHUB_WORKSPACE/$path"
           done
           result=0
           for variant in "$baseline" "$GITHUB_WORKSPACE"; do

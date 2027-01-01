@@ -51,6 +51,7 @@ def _audit_only(rel):
                     "hosts/nixos/prepare-profile.sh",
                     "modules/compatibility/windows/README.md",
                     "modules/compatibility/windows-native/README.ru.md",
+                    "modules/compatibility/windows-native/MANAGED.ru.md",
                     "modules/compatibility/proton-launch-rs/README.md", "tests", "docs"}
             or rel.startswith(("tests/", "docs/")))
 

@@ -42,7 +42,9 @@ let
     set -euo pipefail
     export PATH=${coreutils}/bin:${gnugrep}/bin:$PATH
     cd "$(mktemp -d)"
-    export XDG_RUNTIME_DIR="$(mktemp -d)" HOME=/home/mosaic
+    export XDG_RUNTIME_DIR="$(mktemp -d)" HOME="$(mktemp -d)"
+    export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
+    export XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
     test "$(id -u)" != 0
     test ! -e ./app.py
     test -f ${pkg}/share/applications/org.mosaic.Updater.desktop
@@ -57,9 +59,14 @@ let
     snapshot >before
     ${pkg}/bin/mosaic-updater "$project" --list-json >inventory.json
     ${python3}/bin/python3 -I -B -c 'import json; xs=json.load(open("inventory.json")); fixture=next(row for row in xs if row["name"]=="vm-fixture"); assert fixture["configured"]=="1.0" and not fixture["installed"] and fixture["title"]=="VM fixture"'
-    ${dbus}/bin/dbus-run-session -- ${xvfb-run}/bin/xvfb-run -a -s '-screen 0 3200x2000x24' ${exercise pkg variant} "$project"
+    # Never reuse the previous variant's display, even if its cleanup failed.
+    status=0
+    ${dbus}/bin/dbus-run-session -- ${xvfb-run}/bin/xvfb-run -n ${if variant == "stable" then "91" else "92"} -s '-screen 0 3200x2000x24' ${exercise pkg variant} "$project" || status=$?
     snapshot >after
-    diff -u before after
+    snapshot_status=0; diff -u before after || snapshot_status=$?
+    printf 'project-snapshot exit=%s; GUI exit=%s\n' "$snapshot_status" "$status"
+    if test "$status" != 0; then exit "$status"; fi
+    exit "$snapshot_status"
   '';
   # Separate candidate, intentionally not a fallback or installed menu entry.
   pure = mosaicUpdater.standaloneCandidate;
@@ -84,7 +91,9 @@ let
   '';
   pureSmoke = writeShellScript "mosaic-native-app-smoke" ''
     set -eu
-    export HOME=/home/mosaic XDG_RUNTIME_DIR="$(mktemp -d)"
+    export HOME="$(mktemp -d)" XDG_RUNTIME_DIR="$(mktemp -d)"
+    export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
+    export XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
     export GDK_BACKEND=x11 GSK_RENDERER=cairo G_DEBUG=fatal-criticals
     export PATH=${coreutils}/bin:${gnugrep}/bin:${nix}/bin
     if command -v python >/dev/null || command -v python3 >/dev/null; then
@@ -104,11 +113,26 @@ let
     ${pure}/bin/mosaic-updater --help | grep -F -- --list-json
     ${pure}/bin/mosaic-updater "$work" --list-json >"$report/out.json"
     ${python3}/bin/python3 -I -c 'import json,sys; r=next(i for i in json.load(open(sys.argv[1])) if i["name"]=="fixture"); assert r["configured"]=="1.0" and not r["installed"] and r["title"]=="Native fixture"' "$report/out.json"
-    export MOSAIC_VM_CAPTURES="$HOME/native-mosaic-captures";mkdir -p "$MOSAIC_VM_CAPTURES"
+    export MOSAIC_VM_CAPTURES=/home/mosaic/native-mosaic-captures
+    mkdir -p -m 0700 "$MOSAIC_VM_CAPTURES"
+    # Record both native languages even after an assertion failure, but never
+    # reuse a failed language's display/session/home or suppress its status.
+    result=0
     for language in en ru; do
-      LANGUAGE="$language" ${dbus}/bin/dbus-run-session -- ${xvfb-run}/bin/xvfb-run -a -s '-screen 0 3200x2000x24' ${pureWindow} "$work"
+      language_home="$(mktemp -d)"; language_project="$(mktemp -d)"
+      cp -a -- "$work/." "$language_project/"
+      display=93; if test "$language" = ru; then display=94; fi
+      status=0
+      HOME="$language_home" XDG_RUNTIME_DIR="$(mktemp -d)" \
+        XDG_CONFIG_HOME="$language_home/config" XDG_DATA_HOME="$language_home/data" \
+        XDG_STATE_HOME="$language_home/state" XDG_CACHE_HOME="$language_home/cache" \
+        LANGUAGE="$language" ${dbus}/bin/dbus-run-session -- ${xvfb-run}/bin/xvfb-run -n "$display" -s '-screen 0 3200x2000x24' ${pureWindow} "$language_project" || status=$?
+      snapshot_status=0; (cd "$language_project"; sha256sum --check "$report/before") || snapshot_status=$?
+      printf 'standalone-language=%s exit=%s snapshot-exit=%s\n' "$language" "$status" "$snapshot_status"
+      if test "$status" != 0 || test "$snapshot_status" != 0; then result=1; fi
     done
-    sha256sum --check "$report/before"
+    sha256sum --check "$report/before" || result=1
+    exit "$result"
   '';
 in testers.runNixOSTest {
   name = "mosaic-updater-store-gtk";
@@ -130,9 +154,26 @@ in testers.runNixOSTest {
     # startup/CLI included). The expanded RU/EN windows add real interaction,
     # recovery/cancel and settings/group intents; allow 180s per whole variant.
     # This is not a readiness timeout: all existing in-probe deadlines remain.
-    machine.succeed("runuser -u mosaic -- ${smoke mosaicUpdater "stable"}", timeout=180)
-    machine.succeed("runuser -u mosaic -- ${smoke candidate "native"}", timeout=180)
-    machine.succeed("runuser -u mosaic -- ${pureSmoke}", timeout=180)
-    machine.copy_from_vm("/home/mosaic/native-mosaic-captures", "native-mosaic-captures")
+    # Each mandatory variant creates a separate project, home, session and
+    # display. Execute exactly once; record all statuses, retaining the final
+    # strict gate even if an earlier variant fails. An actual guest transport
+    # failure remains fatal; do not make up missing results or retry.
+    variants = {
+        "stable": "${smoke mosaicUpdater "stable"}",
+        "native": "${smoke candidate "native"}",
+        "standalone": "${pureSmoke}",
+    }
+    results = {}
+    for variant, command in variants.items():
+        status, output = machine.execute(f"runuser -u mosaic -- {command} 2>&1", timeout=180)
+        results[variant] = status
+        print(f"Mosaic VM variant={variant} exit={status}\n{output}", flush=True)
+    capture_status, _ = machine.execute("test -d /home/mosaic/native-mosaic-captures")
+    if capture_status == 0:
+        machine.copy_from_vm("/home/mosaic/native-mosaic-captures", "native-mosaic-captures")
+    elif results["standalone"] == 0:
+        raise AssertionError("Standalone GUI succeeded without its required captures directory")
+    print(f"Mosaic VM aggregate={results}", flush=True)
+    assert all(status == 0 for status in results.values()), f"Mandatory GTK variant failed: {results}"
   '';
 }

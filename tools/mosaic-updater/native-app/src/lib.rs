@@ -1,4 +1,5 @@
 mod events;
+pub mod location;
 mod model;
 pub mod project_workflow;
 pub mod window;

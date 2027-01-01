@@ -56,13 +56,17 @@ fn candidate_readmes_are_audit_only_and_their_changes_invalidate() {
     let packages = [
         ("modules/compatibility/proton-launch-rs", "README.md"),
         ("modules/compatibility/windows-native", "README.ru.md"),
+        ("modules/compatibility/windows-native", "MANAGED.ru.md"),
     ];
     for (dir, readme) in packages {
         let d = t.path().join(dir);
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("Cargo.toml"), b"package fixture").unwrap();
         fs::write(d.join(readme), b"not a build input").unwrap();
-        allowed.push(format!("{dir}/Cargo.toml"));
+        let file = format!("{dir}/Cargo.toml");
+        if !allowed.contains(&file) {
+            allowed.push(file);
+        }
     }
     for (dir, readme) in packages {
         let s = Snapshot::capture(t.path(), &allowed).unwrap();

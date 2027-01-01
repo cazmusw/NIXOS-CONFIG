@@ -196,7 +196,8 @@ else: sys.exit(7)
 
     def test_native_candidate_documentation_is_audited_not_exported(self):
         docs = ("modules/compatibility/proton-launch-rs/README.md",
-                "modules/compatibility/windows-native/README.ru.md")
+                "modules/compatibility/windows-native/README.ru.md",
+                "modules/compatibility/windows-native/MANAGED.ru.md")
         for name in docs:
             path = self.root/name
             path.parent.mkdir(parents=True, exist_ok=True)

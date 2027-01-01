@@ -31,7 +31,7 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         self.inv=[]; self.inv_fetched=False; self.result_updates={}; self.extra={}
         self.conflicts=();self.resolutions={};self.mine_page=0;self.revisions=None
         self.last_error=""; self.draft_store=None; self.saved_draft=None; self.theme_mode="system"
-        self._frag=None; self._layout=None; self.last_status=""
+        self._frag=None; self._layout=None; self._layout_refresh=0; self.last_status=""
 
         for key,*_ in PAGES:
             self.action(key,lambda k=key:self.navigate(k))
@@ -66,7 +66,7 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         toolbar.append(self.queue_link)
         self.middle=Gtk.Box(hexpand=True,vexpand=True); self.frame.append(self.middle)
         self.sidebar=box(3); self.sidebar.add_css_class("rail")
-        self.side_scroll=Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=220)
+        self.side_scroll=Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=220, width_request=220)
         self.side_scroll.set_child(self.sidebar); self.middle.append(self.side_scroll)
         for key,ru,en,icon in PAGES:
             b=button(tr(ru,en),lambda k=key:self.navigate(k),icon)
@@ -86,22 +86,30 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
     def realized(self,*_):
         surface=self.get_surface()
         if surface:
-            surface.connect("notify::width",lambda *_:self.responsive(surface.get_width()))
-            self.responsive(surface.get_width())
-            # Re-measure after GTK has applied a changed font/DPI, even if the
-            # surface dimensions did not change.
+            surface.connect("notify::width",self.queue_responsive)
+            self.connect("notify::scale-factor",self.queue_responsive)
+            self.queue_responsive()
+            # Font/DPI changes need new measurement even at the same width.
             settings=self.get_settings()
-            def font_changed(*_):
-                def refresh():
-                    if not self.disposed and self.get_surface():
-                        self.responsive(self.get_surface().get_width())
-                    return GLib.SOURCE_REMOVE
-                GLib.idle_add(refresh)
-            self._font_handlers=[(settings,settings.connect("notify::"+prop,font_changed))
+            self._font_handlers=[(settings,settings.connect("notify::"+prop,self.queue_responsive))
                                  for prop in ("gtk-font-name","gtk-xft-dpi") if settings.find_property(prop)]
 
+    def queue_responsive(self,*_):
+        # GdkSurface width notifications may be emitted during GTK's layout
+        # pass. Never invalidate that pass's measurement from its callback.
+        if self.disposed or self._layout_refresh:return
+        def refresh():
+            self._layout_refresh=0
+            if not self.disposed and self.get_surface():
+                self.responsive(self.get_surface().get_width())
+            return GLib.SOURCE_REMOVE
+        self._layout_refresh=GLib.idle_add(refresh)
+
     def responsive(self,width):
-        # ScrolledWindow otherwise negotiates the children's *minimum*.
+        # With GTK_POLICY_NEVER GtkScrolledWindow's horizontal measure uses
+        # the child minimum and ignores min-content-width (GTK 4.22.5).
+        # An explicit widget size request makes the adaptive rail a real
+        # allocation constraint, not just a property on the scroll container.
         # Measure the actual translated labels including theme padding rather
         # than guessing from character counts. Allow a non-overlay scrollbar.
         _,natural,_,_=self.sidebar.measure(Gtk.Orientation.HORIZONTAL,-1)
@@ -110,6 +118,8 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
         rail,compact=navigation_layout(width,natural+bar)
         if self.side_scroll.get_min_content_width()!=rail:
             self.side_scroll.set_min_content_width(rail)
+        if self.side_scroll.get_size_request()[0]!=rail:
+            self.side_scroll.set_size_request(rail,-1)
         if self._layout==compact:return
         focus=self.get_focus()
         nav_focus=bool(focus and (focus is self.sidebar or focus.is_ancestor(self.sidebar)))
@@ -250,6 +260,7 @@ class Window(Operations, Details, Pages, Gtk.ApplicationWindow):
             self.ask(tr("Закрыть окно?","Close window?"),tr("Выбранные обновления нескольких файлов не сохраняются после закрытия. Обычный черновик останется.","Multi-file update selections are session-only. Your manifest draft will be retained."),close_anyway);return True
         if self.tx:self.tx.close();self.tx=None
         self.disposed=True; self.epoch+=1
+        if self._layout_refresh:GLib.source_remove(self._layout_refresh);self._layout_refresh=0
         for settings,handler in getattr(self,"_font_handlers",[]):settings.disconnect(handler)
         self._font_handlers=[]
         if self.debounce:GLib.source_remove(self.debounce)

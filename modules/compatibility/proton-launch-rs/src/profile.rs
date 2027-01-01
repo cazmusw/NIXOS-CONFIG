@@ -57,7 +57,10 @@ impl Profile {
         if json.len() > 1024 * 1024 {
             return fail("Compatibility configuration too large");
         }
-        let raw: Raw = serde_json::from_str(json)?;
+        let mut raw: Raw = serde_json::from_str(json)?;
+        if raw.cwd.as_ref().is_some_and(|p| p.as_os_str().is_empty()) {
+            raw.cwd = None;
+        }
         if raw.arguments.len() > 64
             || raw
                 .arguments

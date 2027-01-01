@@ -21,21 +21,28 @@ impl BuildPlan for runtime_io::Checked {
 fn main() -> std::process::ExitCode {
     let mut list = false;
     let mut argument = None;
+    let mut options = true;
     for arg in std::env::args_os().skip(1) {
-        if arg == "--list-json" {
+        if options && arg == "--" {
+            options = false;
+            continue;
+        }
+        if options && arg == "--list-json" {
             list = true;
             continue;
         }
-        if arg == "--help" || arg == "-h" {
+        if options && (arg == "--help" || arg == "-h") {
             println!("mosaic-updater [PROJECT] [--list-json]");
             return std::process::ExitCode::SUCCESS;
         }
-        if arg.to_string_lossy().starts_with('-') || argument.replace(PathBuf::from(arg)).is_some()
+        if options && arg.to_string_lossy().starts_with('-')
+            || argument.replace(PathBuf::from(arg)).is_some()
         {
             eprintln!("Expected one project directory");
             return std::process::ExitCode::from(2);
         }
     }
+    let explicit = argument.clone();
     let path = argument.unwrap_or_else(|| {
         std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -44,7 +51,9 @@ fn main() -> std::process::ExitCode {
             .unwrap_or_else(|| "/etc/nixos".into())
     });
     if list {
-        return match runtime_io::list_json(&path) {
+        return match mosaic_updater_application::location::project(&path)
+            .and_then(|root| runtime_io::list_json(&root))
+        {
             Ok(rows) => {
                 println!("{rows}");
                 std::process::ExitCode::SUCCESS
@@ -97,10 +106,11 @@ fn main() -> std::process::ExitCode {
     });
     let args: Vec<_> = std::env::args_os()
         .take(1)
-        .chain(argument_for_gio())
+        .chain(explicit.map(|p| {
+            mosaic_updater_application::location::project(&p)
+                .unwrap_or(p)
+                .into_os_string()
+        }))
         .collect();
     std::process::ExitCode::from(app.run_with_args_os(&args).get())
-}
-fn argument_for_gio() -> Option<std::ffi::OsString> {
-    std::env::args_os().nth(1)
 }

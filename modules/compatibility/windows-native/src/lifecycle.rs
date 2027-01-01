@@ -17,7 +17,7 @@ use std::os::unix::{
 use std::path::{Component, Path, PathBuf};
 const CANDIDATES: usize = 512;
 const SCAN_LIMIT: usize = 16384;
-fn uuid() -> R<String> {
+pub(crate) fn uuid() -> R<String> {
     let s = fs::read_to_string("/proc/sys/kernel/random/uuid")?
         .trim()
         .to_owned();
@@ -26,7 +26,7 @@ fn uuid() -> R<String> {
     }
     Ok(s)
 }
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| {
             if [8, 13, 18, 23].contains(&i) {
@@ -40,7 +40,7 @@ fn missing(err: &(dyn std::error::Error + 'static)) -> bool {
     err.downcast_ref::<io::Error>()
         .is_some_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
-fn pathstr(path: &Path) -> R<&str> {
+pub(crate) fn pathstr(path: &Path) -> R<&str> {
     path.to_str().ok_or_else(|| "non-UTF8 catalog path".into())
 }
 fn normalized(p: &Path) -> bool {
@@ -52,7 +52,7 @@ fn normalized(p: &Path) -> bool {
             .skip(1)
             .any(|s| s.is_empty() || s == b"." || s == b"..")
 }
-fn openat(dir: &File, name: &OsStr, flags: i32) -> R<File> {
+pub(crate) fn openat(dir: &File, name: &OsStr, flags: i32) -> R<File> {
     let name = CString::new(name.as_bytes())?;
     let fd = unsafe {
         libc::openat(
@@ -66,7 +66,7 @@ fn openat(dir: &File, name: &OsStr, flags: i32) -> R<File> {
     }
     Ok(unsafe { File::from_raw_fd(fd) })
 }
-fn dir_at(path: &Path) -> R<File> {
+pub(crate) fn dir_at(path: &Path) -> R<File> {
     if !normalized(path) {
         return Err("absolute canonical path required".into());
     }
@@ -81,14 +81,14 @@ fn dir_at(path: &Path) -> R<File> {
     }
     Ok(d)
 }
-fn fdpath(d: &File) -> PathBuf {
+pub(crate) fn fdpath(d: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", d.as_raw_fd()))
 }
-fn inode(f: &File) -> R<(u64, u64)> {
+pub(crate) fn inode(f: &File) -> R<(u64, u64)> {
     let m = f.metadata()?;
     Ok((m.dev(), m.ino()))
 }
-fn mount(f: &File) -> R<u64> {
+pub(crate) fn mount(f: &File) -> R<u64> {
     fs::read_to_string(format!("/proc/self/fdinfo/{}", f.as_raw_fd()))?
         .lines()
         .find_map(|s| s.strip_prefix("mnt_id:"))
@@ -97,13 +97,13 @@ fn mount(f: &File) -> R<u64> {
         .parse()
         .map_err(Into::into)
 }
-fn same_mount(root: &File, f: &File) -> R<()> {
+pub(crate) fn same_mount(root: &File, f: &File) -> R<()> {
     if root.metadata()?.dev() != f.metadata()?.dev() || mount(root)? != mount(f)? {
         return Err("mounted or bind-mounted path refused".into());
     }
     Ok(())
 }
-fn subdir(root: &File, rel: &Path) -> R<File> {
+pub(crate) fn subdir(root: &File, rel: &Path) -> R<File> {
     let mut d = root.try_clone()?;
     for c in rel.components() {
         let Component::Normal(name) = c else {
@@ -117,7 +117,7 @@ fn subdir(root: &File, rel: &Path) -> R<File> {
     }
     Ok(d)
 }
-fn child_file(root: &File, rel: &Path) -> R<File> {
+pub(crate) fn child_file(root: &File, rel: &Path) -> R<File> {
     let parent = subdir(root, rel.parent().ok_or("source parent missing")?)?;
     let f = openat(
         &parent,
@@ -129,7 +129,7 @@ fn child_file(root: &File, rel: &Path) -> R<File> {
     Ok(f)
 }
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     dev: u64,
     ino: u64,
     len: u64,
@@ -137,7 +137,7 @@ struct Stamp {
     ct: (i64, i64),
     mode: u32,
 }
-fn stamp(f: &File) -> R<Stamp> {
+pub(crate) fn stamp(f: &File) -> R<Stamp> {
     let m = f.metadata()?;
     if !m.is_file() || m.uid() != uid() || m.nlink() != 1 {
         return Err("unowned or nonunique regular file".into());
@@ -154,10 +154,10 @@ fn stamp(f: &File) -> R<Stamp> {
 fn hex(data: &[u8]) -> String {
     data.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn digest(data: &[u8]) -> String {
+pub(crate) fn digest(data: &[u8]) -> String {
     hex(&Sha256::digest(data))
 }
-fn sample(f: &File) -> R<(String, Stamp)> {
+pub(crate) fn sample(f: &File) -> R<(String, Stamp)> {
     let mut read = f.try_clone()?;
     let start = stamp(f)?;
     let mut bytes = Vec::new();
@@ -183,7 +183,7 @@ fn sample(f: &File) -> R<(String, Stamp)> {
         start,
     ))
 }
-fn read_bounded(f: &File, limit: u64) -> R<Vec<u8>> {
+pub(crate) fn read_bounded(f: &File, limit: u64) -> R<Vec<u8>> {
     let mut read = f.try_clone()?;
     let s = stamp(f)?;
     if s.len > limit {
@@ -213,7 +213,7 @@ pub(crate) fn rename_new(old: &Path, new: &Path) -> R<()> {
     }
     Ok(())
 }
-fn private_child(d: &File, name: &str) -> R<File> {
+pub(crate) fn private_child(d: &File, name: &str) -> R<File> {
     match fs::DirBuilder::new()
         .mode(0o700)
         .create(fdpath(d).join(name))
@@ -401,7 +401,7 @@ fn registry(bytes: &[u8]) -> R<Vec<BTreeMap<String, String>>> {
     }
     Ok(records)
 }
-fn local_rel(raw: &str) -> Option<PathBuf> {
+pub(crate) fn local_rel(raw: &str) -> Option<PathBuf> {
     let raw = raw.trim().trim_matches('"');
     let path = raw.replace('/', "\\");
     if !path
@@ -689,7 +689,7 @@ struct Plan {
     entries: Vec<Entry>,
     prefixes: Vec<(PathBuf, Option<String>, (u64, u64))>,
 }
-fn check_prefix(data: &Path, path: &Path) -> R<File> {
+pub(crate) fn check_prefix(data: &Path, path: &Path) -> R<File> {
     let bases = [
         "mosaic/windows/prefixes",
         "mosaic-shell/windows-wine",
@@ -879,7 +879,7 @@ struct Candidate {
     state: String,
 }
 #[derive(Serialize, PartialEq, Eq)]
-struct IdentityPlan {
+pub(crate) struct IdentityPlan {
     path: PathBuf,
     signature: String,
     stamp: Stamp,
@@ -891,7 +891,7 @@ struct IdentityPlan {
     reuse: Option<Candidate>,
     legacy_paths: Vec<PathBuf>,
 }
-fn external_source(path: &Path) -> R<File> {
+pub(crate) fn external_source(path: &Path) -> R<File> {
     if !normalized(path) {
         return Err("select an absolute file path".into());
     }
@@ -904,7 +904,7 @@ fn external_source(path: &Path) -> R<File> {
     stamp(&f)?;
     Ok(f)
 }
-fn identity_plan(
+pub(crate) fn identity_plan(
     data: &Path,
     db: &Connection,
     path: &Path,
@@ -1032,7 +1032,7 @@ fn identity_plan(
         legacy_paths,
     })
 }
-fn lock_environment(root: &Path, prefix: &str) -> R<File> {
+pub(crate) fn lock_environment(root: &Path, prefix: &str) -> R<File> {
     if !valid_id(prefix) {
         return Err("invalid environment lock identity".into());
     }
@@ -1055,7 +1055,7 @@ fn lock_environment(root: &Path, prefix: &str) -> R<File> {
     }
     Ok(file)
 }
-fn identity_run(
+pub(crate) fn identity_run(
     data: &Path,
     path: &Path,
     choice: Option<&str>,

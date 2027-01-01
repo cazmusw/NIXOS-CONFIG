@@ -1,6 +1,7 @@
 //! Native Linux launch engine. Catalog transactions, consent, prefix lookup and
 //! maintenance-plan revalidation are the caller's responsibility.
 pub mod profile;
+pub mod scope_guard;
 use profile::{Family, Profile};
 use sha2::{Digest, Sha256};
 use std::{
@@ -40,6 +41,7 @@ pub struct Tools {
     pub claude_installer: Option<PathBuf>,
     pub wineland: Option<PathBuf>,
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Runner {
     Wine(PathBuf),
     Proton(PathBuf),
@@ -258,12 +260,22 @@ fn start(t: &Tools, p: &Launch, unit: &str) -> Result<Child> {
 /// Run exactly one command with the established scope and original lock namespace.
 /// Never try another runner after a child has started.
 pub fn launch_locked(t: &Tools, p: &Launch) -> Result<i32> {
+    launch_guarded(t, p, |_, _| Ok(()), |_| Ok(()))
+}
+/// Managed callers revalidate their typed plan inside the same start/stop lock
+/// immediately before restart or spawn, and commit status before unlocking.
+pub fn launch_guarded(
+    t: &Tools,
+    p: &Launch,
+    mut verify: impl FnMut(bool, bool) -> Result<()>,
+    complete: impl FnOnce(i32) -> Result<()>,
+) -> Result<i32> {
     require_user()?;
     if !valid_key(&p.key) || p.argv.is_empty() {
         return fail("Invalid launch identity or empty command");
     }
     check_dir(&p.lock_dir, true)?;
-    check_dir(&p.prefix, true)?;
+    check_dir(&p.prefix, !p.wait_for_descendants)?;
     let unit = format!("mosaic-windows-{}.scope", p.key);
     let handle = lock_file(&p.lock_dir, &p.key)?;
     let mut process = {
@@ -278,6 +290,7 @@ pub fn launch_locked(t: &Tools, p: &Launch) -> Result<i32> {
                 eprintln!("mosaic-umu-run: This Windows application is already running");
                 return Ok(75);
             }
+            verify(false, active)?;
             if active {
                 let mut c = Command::new(&t.systemctl);
                 c.args(["--user", "stop", &unit]);
@@ -297,6 +310,7 @@ pub fn launch_locked(t: &Tools, p: &Launch) -> Result<i32> {
                 return fail("The previous Windows scope is still active");
             }
         }
+        verify(true, false)?;
         let mut child = start(t, p, &unit)?;
         let end = Instant::now() + Duration::from_secs(2);
         while child.try_wait()?.is_none() && Instant::now() < end {
@@ -321,6 +335,7 @@ pub fn launch_locked(t: &Tools, p: &Launch) -> Result<i32> {
     let code = status
         .code()
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(1));
+    complete(code)?;
     Ok(if !p.wait_for_descendants && code == 143 {
         0
     } else {

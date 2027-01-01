@@ -770,8 +770,20 @@ class Native(unittest.TestCase):
                                 self.assertEqual(search.get_text(),"fixture")
                                 self.assertEqual(window.group_filter,"Group")
                                 self.assertEqual(window.model.plan().content,queue)
+                                rail=window.side_scroll.get_min_content_width()
+                                print("Mosaic nav probe",language,font,wi,hi,
+                                      "compact",window.menu.get_visible(),"rail-target",rail,
+                                      "rail-request",window.side_scroll.get_size_request()[0],
+                                      "actual",window.side_scroll.get_width(),flush=True)
                                 if not window.side_scroll.get_visible():continue
-                                until(lambda:window.side_scroll.get_width()>=220)
+                                # NEVER ignores min-content-width in GTK 4.22.
+                                # Assert the real GTK measure AND allocation, not
+                                # merely the requested property.
+                                measured=window.side_scroll.measure(Gtk.Orientation.HORIZONTAL,-1)[0]
+                                self.assertGreaterEqual(rail,220)
+                                self.assertGreaterEqual(measured,rail,(language,font,wi,hi,rail,measured))
+                                until(lambda:window.side_scroll.get_width()>=rail)
+                                self.assertGreaterEqual(window.side_scroll.get_width(),220)
                                 heights=[]
                                 for key,ru,en,_ in PAGES:
                                     btn=window.nav[key]; caption=btn.get_child().get_last_child()
@@ -784,7 +796,7 @@ class Native(unittest.TestCase):
                                         self.assertLessEqual(r.get_y()+r.get_height(),window.side_scroll.get_height()+1)
                                 self.assertEqual(len(set(heights)),1,(wi,hi,font,language,heights))
                                 if font=="Sans 10":self.assertTrue(40<=heights[0]<=44,heights)
-                                print("Mosaic nav actual",language,font,wi,hi,window.side_scroll.get_width(),heights[0])
+                                print("Mosaic nav actual",language,font,wi,hi,window.side_scroll.get_width(),heights[0],flush=True)
                         window.nav["catalog"].grab_focus()
                         window.set_default_size(640,480)
                         until(lambda:in_tree(window.get_focus(),window.menu))

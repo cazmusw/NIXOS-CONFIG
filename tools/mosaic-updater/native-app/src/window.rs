@@ -91,6 +91,7 @@ pub struct Window {
     serial: Cell<u64>,
     view: Cell<u64>,
     closing: Cell<bool>,
+    layout_pending: Cell<bool>,
     confirmed_close: Cell<bool>,
     project_busy: Cell<bool>,
     remote_cancel: RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
@@ -138,6 +139,7 @@ impl Window {
             serial: Cell::new(0),
             view: Cell::new(0),
             closing: Cell::new(false),
+            layout_pending: Cell::new(false),
             confirmed_close: Cell::new(false),
             project_busy: Cell::new(false),
             remote_cancel: Default::default(),
@@ -187,26 +189,21 @@ impl Window {
         w.window.connect_realize(move |win| {
             if let Some(surface) = win.surface() {
                 let weak = owner.clone();
-                surface.connect_width_notify(move |s| {
+                surface.connect_width_notify(move |_| {
                     if let Some(w) = weak.upgrade() {
-                        w.resize(s.width())
+                        w.queue_resize();
                     }
                 });
                 if let Some(w) = owner.upgrade() {
-                    w.resize(surface.width());
+                    w.queue_resize();
                 }
             }
         });
         let weak = Rc::downgrade(&w);
         let recalc = move || {
-            let weak = weak.clone();
-            glib::idle_add_local_once(move || {
-                if let Some(w) = weak.upgrade().filter(|w| !w.closing.get()) {
-                    if let Some(surface) = w.window.surface() {
-                        w.resize(surface.width());
-                    }
-                }
-            });
+            if let Some(w) = weak.upgrade() {
+                w.queue_resize();
+            }
         };
         let rescale = recalc.clone();
         w.window.connect_scale_factor_notify(move |_| rescale());
@@ -260,6 +257,24 @@ impl Window {
     pub fn present(&self) {
         self.window.present()
     }
+    fn queue_resize(self: &Rc<Self>) {
+        // Surface width and font changes can occur during GTK layout. Defer
+        // changes to width requests/visibility and coalesce the latest state.
+        if self.closing.get() || self.layout_pending.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(w) = weak.upgrade() {
+                w.layout_pending.set(false);
+                if !w.closing.get() {
+                    if let Some(surface) = w.window.surface() {
+                        w.resize(surface.width());
+                    }
+                }
+            }
+        });
+    }
     fn resize(&self, width: i32) {
         let sidebar: gtk::Box = find(&self.shell, "sidebar").unwrap();
         let rail = 220.max(
@@ -272,6 +287,11 @@ impl Window {
         );
         if self.side.min_content_width() != rail {
             self.side.set_min_content_width(rail);
+        }
+        // GTK_POLICY_NEVER skips min-content-width in horizontal measure.
+        // Set the widget's real minimum as well, even after it was hidden.
+        if self.side.width_request() != rail {
+            self.side.set_width_request(rail);
         }
         let compact = width < rail + 540;
         let focus = gtk::prelude::GtkWindowExt::focus(&self.window);
@@ -365,22 +385,7 @@ impl Window {
             ));
             return;
         }
-        let path = if path.is_absolute() {
-            path
-        } else {
-            match std::path::absolute(path) {
-                Ok(p) => p,
-                Err(e) => {
-                    self.say(&e.to_string());
-                    return;
-                }
-            }
-        };
-        let root = if path.file_name().is_some_and(|p| p == "flake.nix") {
-            path.parent().unwrap().to_path_buf()
-        } else {
-            path
-        };
+        let root = path;
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         {
@@ -405,14 +410,21 @@ impl Window {
         self.say(t("Открываю проект…", "Opening project…"));
         let owner = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || model::load(&root)).await;
+            let result = gio::spawn_blocking(move || {
+                crate::location::project(&root).and_then(|resolved| model::load(&resolved))
+            })
+            .await;
             if let Some(w) = owner
                 .upgrade()
                 .filter(|w| w.generation.get() == generation && !w.closing.get())
             {
                 match result {
                     Ok(Ok(load)) => {
-                        w.data.borrow_mut().loaded = Some(load);
+                        {
+                            let mut d = w.data.borrow_mut();
+                            d.root = load.root.clone();
+                            d.loaded = Some(load);
+                        }
                         w.say(t(
                             "Проект открыт. Файлы не изменены.",
                             "Project open. No files changed.",
@@ -1230,6 +1242,7 @@ mod tests {
         app.register(gio::Cancellable::NONE).unwrap();
         let project = tempfile::tempdir().unwrap();
         fs::create_dir(project.path().join("settings")).unwrap();
+        fs::write(project.path().join("flake.nix"), "{}").unwrap();
         let path = project.path().join("settings/package-sources.json");
         let raw = r#"{"formatVersion":2,"applications":{"fixture":{"type":"package","group":"Tools","source":"stable"}},"future":1.12345678901234567890123456789}"#;
         fs::write(&path, raw).unwrap();
@@ -1303,6 +1316,12 @@ mod tests {
                 assert_eq!(w.queue.label().as_ref(), Some(&queue_before));
                 assert!(w.dirty());
                 if !w.menu.is_visible() {
+                    let rail = w.side.min_content_width();
+                    let measured = w.side.measure(gtk::Orientation::Horizontal, -1).0;
+                    eprintln!("Mosaic native nav probe {} {font} {width}x{height}: target={rail}, measured={measured}, actual={}, requested={}", t("ru","en"), w.side.width(), w.side.width_request());
+                    assert!(rail >= 220);
+                    assert!(measured >= rail);
+                    spin(|| w.side.width() >= rail);
                     assert!(w.side.width() >= 220);
                     for (key, _) in routes() {
                         let btn = find::<gtk::Button>(&w.shell, &format!("nav-{key}")).unwrap();
