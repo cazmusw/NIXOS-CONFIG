@@ -18,6 +18,6 @@ for tree in ui resources; do
         esac
     done < <(find "$src/$tree" -type f -print0)
 done
-for data in legacy-package-baseline.json legacy-package-inputs.json package-types.json; do
+for data in package-types.json; do
     install -Dm644 "$versions/$data" "$target/resources/$data"
 done

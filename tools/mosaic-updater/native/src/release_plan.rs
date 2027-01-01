@@ -36,6 +36,7 @@ pub fn evaluate(q: Request) -> Result<Value, String> {
             &["version", "hash", "url", "buildNumber", "src"]
         }
         "packages" => return Ok(error("not-release-type")),
+        "runtime" => &["version", "sha256"],
         "appImages" => &["version", "sha256", "category", "title", "urlTemplate"],
         "editor" => &[
             "version",
@@ -70,7 +71,7 @@ pub fn evaluate(q: Request) -> Result<Value, String> {
         "buildNumber",
         "src",
     ]) {
-        if matches!(q.section.as_str(), "editor" | "appImages")
+        if matches!(q.section.as_str(), "editor" | "appImages" | "runtime")
             && q.record_fields.contains("sha256")
         {
             needed.extend(["version", "sha256"]);

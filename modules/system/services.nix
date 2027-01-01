@@ -9,14 +9,6 @@
     priority = 100;
   };
 
-  # NVMe swap
-  swapDevices = [{
-    device = "/var/lib/swapfile";
-    size = 32 * 1024;
-    priority = 10;
-    randomEncryption.enable = false;
-  }];
-
   # Memory management
   boot.kernel.sysctl = {
     "vm.swappiness" = 100;

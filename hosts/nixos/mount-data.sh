@@ -1,5 +1,6 @@
 set -eu
 name=$1
+user=$2
 [[ $name =~ ^(sd[a-z]+[0-9]*|vd[a-z]+[0-9]*|nvme[0-9]+n[0-9]+(p[0-9]+)?|mmcblk[0-9]+(p[0-9]+)?|sr[0-9]+)$ ]] || exit 0
 device=/dev/$name
 target=/mnt/$name
@@ -25,7 +26,7 @@ opts=nosuid,nodev
 case "$fs" in
     vfat|exfat|ntfs)
         if [[ $fs == ntfs ]]; then fs=ntfs3; fi
-        opts+=",uid=$(id -u catalyst),gid=$(id -g catalyst),umask=0022" ;;
+        opts+=",uid=$(id -u -- "$user"),gid=$(id -g -- "$user"),umask=0022" ;;
     ext2|ext3|ext4|btrfs|xfs|f2fs) ;;
     iso9660|udf) opts+=,ro ;;
     *) exit 0 ;;

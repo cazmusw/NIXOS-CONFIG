@@ -1,7 +1,10 @@
 { pkgs, vibeshell, ... }:
 let
   session = "wayland-session@labwc.desktop.target";
-  fileManager = "org.mosaic.Files.desktop";
+  data = import ../../versions;
+  settings = data.shell.settings;
+  fileManager = if builtins.match "[A-Za-z0-9._+-]+[.]desktop" settings.fileManager != null
+    then settings.fileManager else throw "Invalid file manager desktop ID";
   # Explicitly migrate old user defaults that override the system MIME configuration.
   migrateDefaults = pkgs.writeShellScript "vibeshell-mime-defaults" ''
     mimeapps="''${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
@@ -21,7 +24,7 @@ let
         }
       }
       END {
-        if (code_default || (!text_default && code_added)) print "text/plain idea.desktop"
+        ${pkgs.lib.optionalString (data.editor != null && builtins.elem "text/plain" data.editor.mimeTypes) ''if (code_default || (!text_default && code_added)) print "text/plain ${data.editor.name}.desktop"''}
       }
     ' "$mimeapps" | while read -r type desktop; do
       ${pkgs.glib.bin}/bin/gio mime "$type" "$desktop"
@@ -49,7 +52,7 @@ in
 
   systemd.user.services.mosaic-services = sessionService // {
     description = "Mosaic Shell backend";
-    environment.MOSAIC_BLUETOOTH_PAIRING = "1";
+    environment.MOSAIC_BLUETOOTH_PAIRING = if settings.bluetoothPairing then "1" else "0";
     serviceConfig = {
       ExecStart = "${vibeshell}/bin/mosaic-services";
       KillMode = "process";

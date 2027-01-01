@@ -142,11 +142,18 @@ class Native(unittest.TestCase):
         Gtk=self.Gtk
         app=Gtk.Application(application_id="org.mosaic.Updater.Changes",flags=Gio.ApplicationFlags.NON_UNIQUE)
         app.register(None)
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,{"XDG_STATE_HOME":str(Path(d)/"state")}):
+        # Exercise the real snapshot against an isolated installed tree. The host's
+        # /etc/nixos may be private and belongs to a different machine.
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.dict(os.environ, {"XDG_STATE_HOME": str(Path(d)/"state")}),
+            patch("project_transaction._INSTALLED", Path(d)/"installed"),
+        ):
+            (Path(d)/"installed").mkdir()
             root=Path(d)/"project";(root/"settings").mkdir(parents=True)
             (root/"flake.nix").write_text("{}")
             (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{}}},"root":"root","version":7}')
-            path=root/"settings/package-sources.json"; original=b'{"formatVersion":1,"packages":{"vlc":{"group":"Video"}}}\n';path.write_bytes(original)
+            path=root/"settings/package-sources.json"; original=b'{"formatVersion":2,"applications":{"vlc":{"type":"package","group":"Video"}}}\n';path.write_bytes(original)
             window=self.window_class(app,root);window.present()
             try:
                 context=GLib.MainContext.default()
@@ -219,7 +226,7 @@ class Native(unittest.TestCase):
                 (root/"flake.nix").write_text("{}")
                 (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{"nixpkgs":"s"}},"s":{"locked":{}}},"root":"root"}')
                 path=root/"settings/package-sources.json"
-                original=b'{ "packages": {}, "choices": {}, "unknown": 1.123456789012345678901 }\n'
+                original=b'{ "formatVersion":2, "applications": {}, "unknown": 1.123456789012345678901 }\n'
                 path.write_bytes(original)
                 _event(root,"a"*64,"prepared"); _event(root,"a"*64,"built")
                 window=self.window_class(app,root);window.present()
@@ -301,8 +308,8 @@ class Native(unittest.TestCase):
                 (root/"flake.nix").write_text("{}")
                 (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{}}},"root":"root"}')
                 path=root/"settings/package-sources.json"
-                original=(b'{"packages":{"z":{"group":"Tools","role":"fonts"},"b":{},'
-                          b'"a":{"group":"Tools","role":"fonts"},"c":{"group":"Ungrouped"}},'
+                original=(b'{"formatVersion":2,"applications":{"z":{"type":"package","group":"Tools","role":"fonts"},"b":{"type":"package"},'
+                          b'"a":{"type":"package","group":"Tools","role":"fonts"},"c":{"type":"package","group":"Ungrouped"}},'
                           b'"modules":[{"path":"modules/a.nix","future":1.123456789012345678901}],'
                           b'"desktopModules":[]}')
                 path.write_bytes(original)
@@ -371,7 +378,7 @@ class Native(unittest.TestCase):
                     (root/"flake.nix").write_text("{}")
                     (root/"flake.lock").write_text(json.dumps({"nodes":{"root":{"inputs":{"nixpkgs":"s","nixpkgs-unstable":"u"}},"s":{"locked":{}},"u":{"locked":{}}},"root":"root"}))
                     manifest=root/"settings/package-sources.json"
-                    manifest.write_text('{"packages":{},"choices":{}}')
+                    manifest.write_text('{"formatVersion":2,"applications":{}}')
                     return root
                 a,b=fixture("Проект А"),fixture("Проект Б")
                 files=[root/relative for root in (a,b) for relative in ("flake.nix","flake.lock","settings/package-sources.json")]
@@ -530,7 +537,8 @@ class Native(unittest.TestCase):
                 packages["demo01"]["group"]="Audio"
                 packages["all-other"]={"source":"stable","group":"Другое"}
                 manifest=root/"settings/package-sources.json"
-                manifest.write_text(json.dumps({"packages":packages,"choices":{}}))
+                from manifest import pack
+                manifest.write_text(json.dumps(pack({"packages":packages})))
                 primary_files=[root/"flake.nix",root/"flake.lock",manifest]
                 original={p:p.read_bytes() for p in primary_files}
                 old_started,old_release,old_finished=threading.Event(),threading.Event(),threading.Event()
@@ -681,7 +689,7 @@ class Native(unittest.TestCase):
                         compare=Path(d)/"Пустой";compare.mkdir();(compare/"settings").mkdir()
                         (compare/"flake.nix").write_text('{ outputs = { self }: { mosaicApplications = { system="x86_64-linux"; channels={}; packages={}; }; }; }')
                         (compare/"flake.lock").write_text('{"nodes":{"root":{"inputs":{}}},"root":"root","version":7}')
-                        (compare/"settings/package-sources.json").write_text('{"packages":{},"choices":{}}')
+                        (compare/"settings/package-sources.json").write_text('{"formatVersion":2,"applications":{}}')
                         compare_files={p:p.read_bytes() for p in (compare/"flake.nix",compare/"flake.lock",compare/"settings/package-sources.json")}
                         window.open_project(compare);until(lambda:not window.loading)
                         self.assertIsNotNone(window.model,window.last_status)
@@ -704,7 +712,7 @@ class Native(unittest.TestCase):
             root=Path(d)/"проект";root.mkdir();(root/"settings").mkdir()
             (root/"flake.nix").write_text("{}")
             (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{"nixpkgs":"s"}},"s":{"locked":{}}},"root":"root"}')
-            path=root/"settings/package-sources.json"; path.write_text('{"packages":{},"choices":{}}')
+            path=root/"settings/package-sources.json"; path.write_text('{"formatVersion":2,"applications":{}}')
             original=path.read_bytes()
             # Exercise the actual GTK main context; an unopened/project-error shell is not acceptance.
             window=self.window_class(app,root)
@@ -755,7 +763,7 @@ class Native(unittest.TestCase):
                 add=next(w for w in children(window.content) if isinstance(w,self.Gtk.Button) and isinstance(w.get_child(),self.Gtk.Label) and w.get_child().get_text()==wanted)
                 add.emit("clicked")
                 self.assertEqual(window.model.document["packages"]["vlc"],{"source":"stable","group":"Видео и звук"})
-                self.assertEqual(window.model.document["choices"],{})
+                self.assertEqual(window.model.document.get("choices",{}),{})
                 self.assertEqual(path.read_bytes(),original)
                 window.lookup_action("changes").activate(None)
                 self.assertTrue(window.model.plan().changes)
@@ -799,7 +807,7 @@ class Native(unittest.TestCase):
                     (root/"flake.nix").write_text("{}")
                     (root/"flake.lock").write_text('{"nodes":{"root":{"inputs":{"nixpkgs":"s"}},"s":{"locked":{"repo":"nixpkgs"}}},"root":"root"}')
                     manifest = root/"settings/package-sources.json"
-                    original = b'{"packages":{},"choices":{},"future":{"decimal":1.2345678901234567890123456789}}\n'
+                    original = b'{"formatVersion":2,"applications":{},"future":{"decimal":1.2345678901234567890123456789}}\n'
                     manifest.write_bytes(original)
                     model = ProjectModel.open(root, channels=("stable",))
                     model.add_package("vlc", "stable", "Видео")
@@ -931,13 +939,13 @@ class Native(unittest.TestCase):
                 for node in (lock["nodes"]["n"],lock["nodes"]["v"]):
                     node["locked"].update({k:node["original"][k] for k in ("owner","repo","type")})
                 exact="1.123456789012345678901234567890123456789"
-                doc={"packages":{},"choices":{},"editor":{"version":"3","sha256":"old","buildNumber":"3.0","extra":9},
+                from manifest import pack
+                doc={"editor":{"name":"idea","version":"3","sha256":"old","buildNumber":"3.0","extra":9},
                      "shell":{"repo":"alice/Shell","ref":"release/main","rev":"b"*40,"narHash":hash_}}
-                raw=json.dumps(doc).encode().replace(b'"extra": 9',b'"extra": '+exact.encode())
+                raw=json.dumps(pack(doc)).encode().replace(b'"extra": 9',b'"extra": '+exact.encode())
                 self.assertIn(exact.encode(),raw)
                 manifest=root/"settings/package-sources.json";manifest.write_bytes(raw)
                 original_lock=json.dumps(lock).encode();(root/"flake.lock").write_bytes(original_lock)
-                (root/"versions/updates.json").write_text("{}")
                 (root/"flake.nix").write_text("{}")
                 release=up.backend.Release("4","https://download.jetbrains.com/idea/idea-4.tar.gz","a"*64,"4.0")
 
@@ -1053,13 +1061,13 @@ class Native(unittest.TestCase):
                         until(lambda:"shell / shell" in window.result_updates)
                         row=window.result_updates["shell / shell"]
                         self.assertEqual(row["status"],"changed",row)
-                        self.assertEqual({p["file"] for p in row["changes"]},{"flake.lock","settings/package-sources.json"})
+                        self.assertEqual({p["file"] for p in row["changes"]},{"flake.lock"})
                         shell_card=card(page("MosaicUpdaterNativeUpdates"),"shell / shell")
                         button(shell_card,tr("В очередь","Queue update")).emit("clicked")
                         self.assertEqual(set(window.extra),{"shell / shell"})
-                        self.assertEqual(len(window.extra["shell / shell"]),2)
+                        self.assertEqual(len(window.extra["shell / shell"]),1)
                         plan,extras=window.candidate()
-                        self.assertIn(("c"*40).encode(),plan.content)
+                        self.assertEqual(plan.content,raw)
                         self.assertEqual(len(extras),1)
                         self.assertFalse(window.model.plan().changes)
                         unchanged()

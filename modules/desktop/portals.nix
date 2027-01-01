@@ -1,22 +1,15 @@
-{ pkgs, vibeshell, ... }: {
+{ pkgs, vibeshell, mosaicDeclared, ... }:
+let settings = (import ../../versions).packages.xdg-desktop-portal-wlr.settings;
+in {
   xdg.portal = {
     enable = true;
-
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config.labwc = {
-      default = [ "gtk" ];
-      "org.freedesktop.impl.portal.ScreenCast" = [ "wlr" ];
-      "org.freedesktop.impl.portal.Screenshot" = [ "wlr" ];
-      "org.freedesktop.impl.portal.FileChooser" = [ "gtk" ];
-    };
+    extraPortals = [ mosaicDeclared.xdg-desktop-portal-gtk ];
+    config.labwc = settings.portals;
   };
 
   xdg.portal.wlr = {
     enable = true;
-
-    settings.screencast = {
-      max_fps = 60;
-      chooser_type = "dmenu";
+    settings.screencast = settings.screencast // {
       chooser_cmd = "exec ${vibeshell}/bin/mosaic-share-picker --portal";
     };
   };

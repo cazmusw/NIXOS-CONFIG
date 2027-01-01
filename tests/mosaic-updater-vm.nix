@@ -50,7 +50,7 @@ let
 
     project="$PWD/Тест Mosaic"
     mkdir -p "$project/settings"
-    printf '%s\n' '{"packages":{},"choices":{}}' >"$project/settings/package-sources.json"
+    printf '%s\n' '{"formatVersion":2,"applications":{}}' >"$project/settings/package-sources.json"
     printf '%s\n' '{"nodes":{"root":{"inputs":{}}},"root":"root","version":7}' >"$project/flake.lock"
     printf '%s\n' '{ outputs = { self }: { mosaicUpdaterCatalog = { vm-fixture = { title = "VM fixture"; version = "1.0"; source = "vm"; }; }; mosaicApplications = { system="x86_64-linux"; channels={}; packages={}; }; }; }' >"$project/flake.nix"
     snapshot() { (cd "$project"; find . -print0 | sort -z | xargs -0 -r stat --format='%n %F %s %a %Y'; find . -type f -print0 | sort -z | xargs -0 -r sha256sum); }

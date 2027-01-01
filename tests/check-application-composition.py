@@ -64,9 +64,9 @@ def main():
                             "xs: map (p: p.outPath) xs")
         profile = paths()
         doc = json.loads(original)
-        if "hello" in doc["packages"]:
+        if "hello" in doc["applications"]:
             raise AssertionError("the alias fixture collides with an existing user record")
-        doc["packages"]["hello"] = dict(source="stable", attribute="cowsay", group="Проверка приложений")
+        doc["applications"]["hello"] = dict(type="package", source="stable", attribute="cowsay", group="Проверка приложений")
         manifest.write_text(json.dumps(doc, ensure_ascii=False))
         added = paths()
         row = evaluate("mosaicApplications.packages.hello")

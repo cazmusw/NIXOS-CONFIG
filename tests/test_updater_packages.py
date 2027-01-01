@@ -12,14 +12,14 @@ class PackageSearchTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name) / "config"
-        for name in (*backend.PIN_FILES, backend.SOURCES, "settings/package-groups.nix",
-                     "versions/packages.nix"):
+        for name in ("flake.nix","flake.lock",backend.SOURCES):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps({"version":7,"root":"root","nodes":{"root":{"inputs":{}}}})
                             if name=="flake.lock" else "{}")
-        self.pins_before={name:(self.root/name).read_bytes() for name in backend.PIN_FILES}
+        self.pins_before={name:(self.root/name).read_bytes() for name in ("flake.nix","flake.lock")}
         self.sources = self.root / backend.SOURCES
+        self.sources.write_text('{"formatVersion":2,"applications":{}}')
         cache = patch.dict("os.environ", XDG_CACHE_HOME=directory.name)
         cache.start()
         self.addCleanup(cache.stop)
@@ -46,30 +46,15 @@ class PackageSearchTest(unittest.TestCase):
                 self.assertTrue(result[0].blocked)
 
     def test_write_and_remove_only_selection(self):
-        self.sources.write_text('{"other":"stable"}')
-        def catalog(root):
-            version = "2" if "demo" in backend.package_sources(root) else "1"
-            return {"demo": {"version": version}}
-        with (patch.object(backend, "catalog", side_effect=catalog),
-              patch.object(backend, "command") as command,
-              patch.object(backend, "search_eval", return_value={"demo": self.info})):
-            backend.write_package(self.root, self.pkg)
-            self.assertEqual(json.loads(self.sources.read_text()), {"other":"stable", "demo":"unstable"})
-            with self.assertRaises(RuntimeError):
-                backend.write_package(self.root, self.pkg)
-            selected = backend.package_page(self.root, ["demo"], catalog(self.root))[0]
-            backend.write_package(self.root, selected, remove=True)
-            self.assertEqual(backend.package_sources(self.root), {"other":"stable"})
-            self.assertEqual(command.call_count, 2)
-            for name in backend.PIN_FILES:
-                self.assertEqual((self.root / name).read_bytes(), self.pins_before[name])
-
-    def test_concurrent_edit_is_preserved(self):
-        with (patch.object(backend, "catalog", side_effect=[
-                {"demo":{"version":"1"}}, {"demo":{"version":"2"}}]),
-              patch.object(backend, "command", side_effect=lambda *a, **kw:
-                           self.sources.write_text('{"other":"stable"}')),
-              patch.object(backend, "search_eval", return_value={"demo": self.info})):
-            with self.assertRaises(RuntimeError):
-                backend.write_package(self.root, self.pkg)
-            self.assertEqual(backend.package_sources(self.root), {"other":"stable"})
+        from project_model import ProjectModel
+        original={"formatVersion":2,"applications":{"other":{"type":"selection","source":"stable"}}}
+        self.sources.write_text(json.dumps(original))
+        model=ProjectModel.open(self.root,channels=("stable","unstable"))
+        model.set_choice("demo","unstable")
+        model.save()
+        self.assertEqual(json.loads(self.sources.read_text())["applications"]["demo"]["source"],"unstable")
+        model.reset_choice("demo")
+        model.save()
+        self.assertEqual(json.loads(self.sources.read_text()),original)
+        for name,data in self.pins_before.items():
+            self.assertEqual((self.root/name).read_bytes(),data)

@@ -2,12 +2,13 @@
 from copy import deepcopy
 from dataclasses import dataclass
 import json
+from manifest import SINGLE, pack, unpack
 from pathlib import Path
 
 from project_storage import (ConflictError, MAX_BYTES, ModelError, _MISSING as ABSENT,
                              as_bytes, decode, digest, encode, locked_directory,
                              read, read_at, read_relative, replace_at)
-from project_validation import (PKG, ROOT, SECTIONS, TYPES, choice_protected, diagnostics, incomplete_structured, legacy, protected, safe_key,
+from project_validation import (PKG, ROOT, SECTIONS, TYPES, choice_protected, diagnostics, protected, safe_key,
                                 safe_label)
 
 CHANNELS = ("stable","unstable")
@@ -16,7 +17,8 @@ FIELDS = frozenset({"source","group","attribute","expectedVersion","role","prior
 RELEASE = {
     "appImages": {"version","sha256","category","title","urlTemplate"},
     "editor": {"version","sha256","category","title","buildNumber","mimeTypes","urlTemplate"},
-    "shell": {"repo","ref","rev","narHash","package"},
+    "shell": {"package"},
+    "runtime": {"version","sha256"},
 }
 REASONS = {"add":"Добавление","remove":"Удаление записи","fields":"Настройка",
            "choice":"Выбор канала","reset_choice":"Сброс выбора","promote":"Перенос выбора в группу",
@@ -149,47 +151,8 @@ def _locked_channels(root):
         return CHANNELS
 
 
-def _resource(name):
-    for path in (ROOT/"resources"/name,ROOT.parents[1]/"versions"/name):
-        if path.is_file(): return decode(path.read_bytes())
-    raise ModelError("Нет проверенного ресурса миграции: "+name)
-
-
-def _legacy_checks(root):
-    try:
-        signatures=_resource("legacy-package-inputs.json")
-        if not signatures: raise ModelError("Пустой список файлов миграции")
-        for path,sha in signatures.items():
-            if digest(read_relative(root,path))!=sha:
-                raise ModelError("Изменён файл старой конфигурации: "+path)
-        if (root/"flake.nix").is_file() and not (root/"versions/read-manifest.nix").is_file():
-            raise ModelError("Старая версия проекта не читает новый формат package-sources.json")
-    except (OSError,ModelError,TypeError) as exc:
-        return "Нужен явный перенос старой конфигурации: "+str(exc)
-    return ""
-
-
-def _format_problem(root,raw):
-    doc=decode(raw)
-    if legacy(doc):
-        return _legacy_checks(root)
-    if incomplete_structured(doc) and (root/"flake.nix").exists():
-        # The Nix resolver inherits frozen packages when this section is absent.
-        # Materialising just a new package would instead discard that baseline.
-        return ("В неполном документе отсутствует packages. Нужен явный перенос "
-                "полного состава проекта перед редактированием.")
-    return ""
-
-
-def _effective_doc(raw,legacy_problem=""):
-    obj=decode(raw)
-    if not legacy(obj): return obj
-    if legacy_problem: return {"choices":obj}
-    known=_resource("legacy-package-baseline.json")
-    if not isinstance(known.get("packages"),dict) or not known["packages"]:
-        raise ModelError("Неполная схема переноса старого проекта")
-    known["choices"]={**known.get("choices",{}),**obj}
-    return known
+def _effective_doc(raw):
+    return unpack(decode(raw))
 
 
 class ProjectModel:
@@ -208,8 +171,7 @@ class ProjectModel:
 
     def _set_base(self,raw):
         self._raw=raw
-        self._legacy_problem=_format_problem(self.root,raw)
-        self._base=_effective_doc(raw,self._legacy_problem)
+        self._base=_effective_doc(raw)
         self._doc=deepcopy(self._base)
         self._history=[]
         self._reasons={}
@@ -221,20 +183,13 @@ class ProjectModel:
     def baseline_document(self): return deepcopy(self._base)
 
     def _begin(self):
-        original=decode(self._raw)
-        if self._legacy_problem: raise ModelError(self._legacy_problem)
-        if not any(k in original for k in SECTIONS) and not legacy(original):
-            raise ModelError("Неизвестный формат проекта: редактирование отключено")
-        if legacy(original) and not self._base.get("packages"):
-            raise ModelError("Для переноса старого проекта нужна проверенная исходная конфигурация")
-        if self._doc.get("formatVersion",1) != 1:
-            raise ModelError("Неподдерживаемая версия документа; только чтение")
         return deepcopy(self._doc)
 
     def _append(self,doc,reason):
         for k in ("packages","choices"):
             if k not in self._base and doc.get(k) == {}: doc.pop(k)
         if _eq(doc,self._doc): return False
+        pack(doc)  # Reject duplicate IDs before changing the queue.
         previous_errors=diagnostics(self._doc,self.channels,self.root,self._base)[0]
         errors=diagnostics(doc,self.channels,self.root,self._base)[0]
         # Role replacement is a *plan* invariant: temporarily incomplete edits are allowed.
@@ -342,7 +297,7 @@ class ProjectModel:
         rec=self._pkg(d,key)
         if not fields or set(fields)-FIELDS: raise ModelError("Поле недоступно для редактирования")
         if "source" in fields and key in self._choices(d):
-            raise ModelError("Есть отдельный выбор: измените choices или перенесите его в группу")
+            raise ModelError("Есть отдельный выбор: измените channelOverride или перенесите его в группу")
         if "source" in fields and protected(rec) and fields["source"] != rec.get("source"):
             raise ModelError("Источник закреплённой сборки требует отдельной проверки")
         for field,val in fields.items():
@@ -385,6 +340,7 @@ class ProjectModel:
         d=self._begin()
         self._pkg(d,key)
         del d["packages"][key]
+        d.get("choices", {}).pop(key, None)
         return self._append(d,"remove")
 
     def rename_group(self,old,new):
@@ -397,10 +353,26 @@ class ProjectModel:
                 self._pkg(d,key)["group"]=new
         return self._append(d,"group")
 
+    def set_settings(self, key, settings):
+        # Only existing settings blocks are editable. Never accept paths or recipes here.
+        doc = pack(self._begin())
+        app = doc["applications"].get(key, {})
+        old = app.get("settings")
+        if not isinstance(old, dict) or not isinstance(settings, dict) or set(old) != set(settings):
+            raise ModelError("Сохраните набор параметров приложения")
+        for field in old:
+            if type(settings[field]) is not type(old[field]):
+                raise ModelError(f"Неверный тип параметра {field}")
+        app["settings"] = deepcopy(settings)
+        as_bytes(doc)
+        return self._append(unpack(doc), "fields")
+
     def set_release_fields(self,section,key,values):
         if not isinstance(values,dict) or not values: raise ModelError("Нужен набор полей")
         d=self._begin()
         import native_runtime
+        if section == "shell" and set(values) - RELEASE[section]:
+            raise ModelError("Версия оболочки определяется flake.lock")
         from project_release import package_release_suffix
         if native_runtime.ENGINE is not None:
             from project_release import plan_release
@@ -443,7 +415,7 @@ class ProjectModel:
                 raise ModelError("Для закрепления оболочки укажите полную ревизию и narHash вместе")
             if changed & {"version","expectedVersion","url","archiveHash","hash","sha256","buildNumber","src"}:
                 needed=set()
-                if section in ("appImages","editor") and "sha256" in rec:
+                if section in ("appImages","editor","runtime") and "sha256" in rec:
                     needed={"version","sha256"} | ({"buildNumber"} if "buildNumber" in rec else set())
                 elif section=="packages":
                     needed=({"expectedVersion","archiveHash"} if "archiveHash" in accepted else
@@ -471,7 +443,7 @@ class ProjectModel:
         facts=self.effective(key)
         r=facts["package"]
         result=[]
-        if facts["choice"] is not None: result.append(f"choices.{key}: отдельный выбор останется")
+        if facts["choice"] is not None: result.append(f"applications.{key}.channelOverride: удалится вместе с пакетом")
         if isinstance(r,dict):
             for f in ("role","module","program","mimeTypes","session","requires"):
                 if f in r: result.append(f"packages.{key}.{f}: "+encode(r[f]).strip())
@@ -519,18 +491,15 @@ class ProjectModel:
     def plan(self):
         changes=tuple(Change(p,_bytes_value(a),_bytes_value(b),self._change_reason(p))
                       for p,a,b in _diff(self._base,self._doc))
-        content=as_bytes(self._doc) if changes else self._raw
+        content=as_bytes(pack(self._doc)) if changes else self._raw
         sha=digest(self._raw)
         errors,warnings=diagnostics(self._doc,self.channels,self.root,self._base)
-        if self._legacy_problem: errors=(self._legacy_problem,)+errors
         if any(c.path[0]=="editor" for c in changes): warnings+=("editor: проверьте редактор по умолчанию и MIME-ассоциации",)
         if any(c.path[0]=="shell" for c in changes): warnings+=("shell: требуется проверка совместимости оболочки с патчами композитора",)
         return Plan(sha,content,changes,errors,warnings,digest(sha.encode()+b"\x00"+content))
 
     def _rebase(self,raw,resolutions):
         if raw==self._raw: return
-        problem=_format_problem(self.root,raw)
-        if problem: raise ModelError(problem)
         disk=_effective_doc(raw)
         conflicts=[]
         merged=_merge(self._base,self._doc,disk,(),resolutions,conflicts)
@@ -559,9 +528,6 @@ class ProjectModel:
             p=self.plan()
             if not p.changes: return False
             if p.errors: raise ModelError("\n".join(p.errors))
-            if legacy(decode(self._raw)):
-                problem=_legacy_checks(self.root)
-                if problem: raise ModelError(problem)
             replace_at(fd,current,p.content)
             self._set_base(p.content)
             return True
@@ -583,7 +549,7 @@ class ProjectModel:
         content=content.encode("utf-8")
         if digest(draft["base"].encode()+b"\x00"+content)!=draft.get("plan"):
             raise ModelError("Контрольная сумма черновика не совпадает")
-        doc=_effective_doc(content,self._legacy_problem)
+        doc=_effective_doc(content)
         # Reconstruct the *allowed* data surface only. A draft is not authority
         # to change previously unknown fields, modules, recipe code or file paths.
         self._check_draft_delta(doc)
@@ -608,7 +574,21 @@ class ProjectModel:
             if not _eq(temp.document["packages"][key],b):
                 raise ModelError("Неподдерживаемое изменение типа в черновике")
             conversions.add(key)
+        # Validate settings edits with the same boundary as the interactive form.
+        original = pack(self._base)["applications"]
+        proposed = pack(doc)["applications"]
+        checked = set()
         for p,a,b in _diff(self._base,doc):
+            if len(p)>1:
+                key = SINGLE.get(p[0], doc.get("editor",{}).get("name") if p[0]=="editor" else p[1])
+                index = 1 if p[0] in SINGLE or p[0]=="editor" else 2
+                if (p[0] in {"packages","local","appImages","editor",*SINGLE}
+                        and p[index:index+1]==("settings",) and key in original and key in proposed):
+                    if key not in checked:
+                        temp=ProjectModel(self.root,self._raw,self.channels)
+                        temp.set_settings(key, proposed[key].get("settings"))
+                        checked.add(key)
+                    continue
             if len(p)>1 and p[0]=="packages" and p[1] in conversions: continue
             if len(p)==2 and p[0]=="choices" and safe_key(p[1]):
                 if b is ABSENT or (b in CHANNELS and not choice_protected(doc.get("packages",{}).get(p[1]))): continue

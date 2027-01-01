@@ -58,9 +58,7 @@ def _source_paired_release(section,before,changes):
     """Submit companion values together, without replaying unknown fields."""
     out=dict(changes)
     fields=("version","expectedVersion","hash","sha256","archiveHash","url","buildNumber","src")
-    if section=="shell":
-        fields=("rev","narHash") if set(changes)&{"rev","narHash","repo","ref"} else ()
-    elif not set(changes).intersection(fields):fields=()
+    if not set(changes).intersection(fields):fields=()
     for field in fields:
         if field in before and field not in out:out[field]=before[field]
     return out

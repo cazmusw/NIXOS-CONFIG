@@ -13,7 +13,8 @@ TYPES = frozenset(PKG["properties"]["type"]["enum"])
 IDENT = re.compile(SCHEMA["$defs"]["package"]["properties"]["attribute"]["pattern"])
 MULTI = {"fonts","printers"}
 PIN_FIELDS = {"expectedVersion","archiveHash","attribute","release","recipe"}
-SECTIONS = frozenset(SCHEMA["properties"])
+VIEWS = SCHEMA["$defs"]["views"]
+SECTIONS = frozenset(VIEWS["properties"])
 # Only build recipes and compositor patches also approved by the Nix handlers.
 RECIPE_PATHS = {"sourceOverride":"pkgs/by-name/ch/chatgpt/package.nix",
                 "binaryRecipe":"pkgs/by-name/lm/lmstudio/linux.nix"}
@@ -36,21 +37,6 @@ def protected(record):
 
 def choice_protected(record):
     return isinstance(record,dict) and (protected(record) or "role" in record or "group" not in record)
-
-
-def legacy(doc):
-    # Nix treats a reserved section name as structural only when the value
-    # isn't a string (formatVersion always selects the structured format).
-    # In a valid flat manifest *every* key is an attribute and every value
-    # is an old Stable/Unstable choice, even if a key happens to be "editor"
-    # or "packages". Do not reinterpret malformed structured fields.
-    return ("formatVersion" not in doc and
-            all(safe_key(k) and isinstance(v,str) and v in ("stable","unstable")
-                for k,v in doc.items()))
-
-
-def incomplete_structured(doc):
-    return not legacy(doc) and "packages" not in doc
 
 
 def issue(path, msg):
@@ -120,7 +106,7 @@ def valid_url(url):
 
 def diagnostics(doc, channels, root, previous=None):
     errors, warnings = [], []
-    check_schema(SCHEMA,doc,(),errors,warnings)
+    check_schema(VIEWS,doc,(),errors,warnings)
     def obj(sec):
         value=doc.get(sec,{})
         return value if isinstance(value,dict) else {}
@@ -207,11 +193,12 @@ def diagnostics(doc, channels, root, previous=None):
         apps.add(name)
     for k,rec in obj("local").items():
         if not isinstance(rec,dict): continue
-        recipe=rec.get("recipe",rec.get("path"))
-        if recipe is not None and (not within(root,recipe) or recipe not in {
-                "modules/applications/basalt.nix","modules/applications/bb.nix"}):
-            errors.append(issue(("local",k,"recipe"),"небезопасный путь рецепта"))
+        if "recipe" in rec:
+            errors.append(issue(("local",k,"recipe"),"нужен поддерживаемый тип сборки без пути к файлу"))
+        if not isinstance(rec.get("urlTemplate"),str) or not valid_url(rec["urlTemplate"]):
+            errors.append(issue(("local",k),"проверьте имя пакета и адрес загрузки"))
     available=set(packages)|set(choices)|set(obj("local"))|apps
+    if obj("runtime"): available.add("proton-wineland")
     ed=obj("editor").get("name")
     if isinstance(ed,str): available.add(ed)
     for section in ("modules","desktopModules"):

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 
-LAUNCHER = Path(__file__).resolve().parents[1] / "modules/applications/proton-launch.py"
+LAUNCHER = Path(__file__).resolve().parents[1] / "modules/compatibility/proton-launch.py"
 
 
 @unittest.skipIf(os.getuid() == 0, "The launcher requires a regular user")

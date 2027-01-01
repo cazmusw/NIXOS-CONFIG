@@ -1,8 +1,8 @@
-{ lib, pkgs, ... }:
+{ lib, pkgs, mosaicDeclared, ... }:
 let
-  wine = pkgs.wineWow64Packages.stable;
-  staging = pkgs.wineWow64Packages.staging;
-  wineland = pkgs.callPackage ./windows/wineland.nix { };
+  wine = mosaicDeclared.wine-stable;
+  staging = mosaicDeclared.wine-staging;
+  wineland = pkgs.callPackage ./windows/wineland.nix { pin = (import ../../versions).runtime; };
   backend = pkgs.runCommand "mosaic-windows-runtime" {} ''
     mkdir -p "$out/windows"
     cp ${./proton-launch.py} "$out/proton-launch.py"

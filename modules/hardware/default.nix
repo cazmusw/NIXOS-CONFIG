@@ -1,3 +1,3 @@
 { ... }: {
-  imports = [ ./graphics.nix ./nvidia.nix ./kernel.nix ./audio.nix ./power.nix ];
+  imports = [ ./graphics.nix ./kernel.nix ./audio.nix ./power.nix ];
 }

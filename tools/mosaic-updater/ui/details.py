@@ -90,7 +90,21 @@ class Details:
                              button(tr("Сбросить выбор канала","Reset override"),lambda:self.mutate(lambda:self.model.reset_choice(key)))))
         elif section not in ("catalog","packages","choices"):
             self.content.append(label(tr("Этот раздел не удаляется через список пакетов.","This section cannot be removed through the package list."),"caption"))
-        if self.advanced and isinstance(rec,dict) and section in ("appImages","editor","shell","packages"):self.release_form(section,key,rec)
+        if self.advanced and isinstance(rec,dict) and section in ("appImages","editor","shell","packages","runtime"):self.release_form(section,key,rec)
+        if self.advanced and isinstance(props.get("settings"), dict):
+            from project_storage import decode, encode
+            panel=group(self.content,tr("Настройки приложения (JSON)","Application settings (JSON)"),
+                        tr("Попадут в Nix store. Не вводите секреты.","Stored in the Nix store. Do not enter secrets."))
+            view=Gtk.TextView(monospace=True,wrap_mode=Gtk.WrapMode.WORD_CHAR)
+            buf=view.get_buffer()
+            buf.set_text(encode(props["settings"]))
+            scroll=Gtk.ScrolledWindow(min_content_height=220)
+            scroll.set_child(view)
+            panel.append(scroll)
+            def queue_settings():
+                raw=buf.get_text(*buf.get_bounds(),False).encode("utf-8")
+                self.model.set_settings(key,decode(raw))
+            panel.append(button(tr("Добавить настройки в очередь","Queue settings"),lambda:self.mutate(queue_settings)))
         if section!="catalog":
             disclosure(self.content,tr("Исходная запись","Original record"),pretty(old))
             disclosure(self.content,tr("Предлагаемая запись","Proposed record"),pretty(rec))

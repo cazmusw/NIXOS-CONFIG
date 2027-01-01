@@ -24,6 +24,12 @@ class InstallerTests(unittest.TestCase):
         (self.source / 'flake.nix').write_text('{}')
         (self.source / 'flake.lock').write_text('{}')
         (self.source / 'new.nix').write_text('new settings')
+        profile = self.source / 'hosts/nixos'
+        profile.mkdir(parents=True)
+        (profile / 'hardware-configuration.nix').write_text('portable template')
+        (profile / 'prepare-profile.sh').write_text(
+            'exit_code=${PROFILE_FAILURE:-0}\n'
+            'echo "scanned $1 $2"\nexit "$exit_code"\n')
         script = INSTALLER.read_text().replace('ETC_DIR=/etc', f'ETC_DIR={shlex_quote(str(self.etc))}').replace('LOCK_FILE=/run/nixos-config-install.lock', f'LOCK_FILE={shlex_quote(str(self.root / "lock"))}')
         script = script.replace('runtime="/run/user/', 'runtime="$TEST_RUNTIME/')
         (self.source / 'install.sh').write_text(script)
@@ -100,6 +106,19 @@ esac
 
     def run_install(self, *args, **env):
         return subprocess.run(['bash', str(self.source / 'install.sh'), *args], env=self.env | env, capture_output=True, text=True, timeout=15)
+
+    def test_profile_failure_prevents_build_or_activation(self):
+        result = self.run_install(PROFILE_FAILURE='3')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / 'commands').exists())
+        self.assertTrue((self.target / 'old.nix').exists())
+
+    def test_profile_only_published_in_installed_snapshot(self):
+        path = 'hosts/nixos/hardware-configuration.nix'
+        result = self.run_install('--user','alex','--grub-device','/dev/vda')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.source/path).read_text(),'portable template')
+        self.assertEqual((self.target/path).read_text().strip(),'scanned alex /dev/vda')
 
     def test_check_builds_without_changing_etc_or_activating(self):
         result = self.run_install('--check')

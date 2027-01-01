@@ -27,19 +27,22 @@ let
     labwcOverrideVersionCheck = let selected = (import ../overlays/applications.nix {
       inherit inputs system;
       versions = base // {
-        packages.labwc = { source = "unstable"; expectedVersion = "test-custom-version"; };
-        labwc = base.labwc // { version = "test-custom-version"; };
+        packages.labwc = base.packages.labwc // {
+          source = "unstable";
+          expectedVersion = "test-custom-version";
+          release = base.packages.labwc.release // { version = "test-custom-version"; };
+        };
       };
     }) {} stable;
     in selected.labwc.version == "test-custom-version";
     labwcVersion = flake.nixosConfigurations.nixos.pkgs.labwc.version == base.labwc.version;
     xpipeVersion = flake.nixosConfigurations.nixos.pkgs.xpipe.version == base.packages.xpipe.expectedVersion;
-    basaltVersion = flake.mosaicUpdaterCatalog.basalt.version == (import ../versions/desktop-apps.nix).basalt.version;
+    basaltVersion = flake.mosaicUpdaterCatalog.basalt.version == base.local.basalt.release.version;
     basaltInstalled = builtins.any (pkg: pkg.outPath == flake.packages.${system}.basalt.outPath)
       flake.nixosConfigurations.nixos.config.environment.systemPackages;
     gnumakeInstalled = let host = flake.nixosConfigurations.nixos;
       in builtins.any (pkg: pkg.outPath == host.pkgs.gnumake.outPath) host.config.environment.systemPackages;
-    groupCoverage = let groups = import ../settings/package-groups.nix;
+    groupCoverage = let groups = base.groups;
       in builtins.all (name: builtins.hasAttr name base.packages) (builtins.concatLists (builtins.attrValues groups));
   };
 in assert builtins.all (x: x) (builtins.attrValues cases); cases

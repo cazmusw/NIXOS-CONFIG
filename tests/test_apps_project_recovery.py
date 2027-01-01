@@ -15,7 +15,7 @@ class ProjectHistory(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         base=Path(self.temp.name);self.root=base/"проект";(self.root/"settings").mkdir(parents=True)
         self.file=self.root/"settings/package-sources.json"
-        self.original=b'{ "packages" : {}, "choices":{}, "extension":0.1234567890123456789 }\n'
+        self.original=b'{ "formatVersion":2, "applications":{}, "extension":0.1234567890123456789 }\n'
         self.file.write_bytes(self.original)
         self.old=ProjectModel.open(self.root,channels=("stable",))
         self.revisions=Revisions(self.root,base/"state")

@@ -7,7 +7,7 @@ let
     desktopName = title;
     exec = name;
     icon = name;
-    startupWMClass = "jetbrains-idea";
+    startupWMClass = editor.settings.startupWMClass;
     categories = [ category ];
   };
   desktop = pkgs.makeDesktopItem desktopSettings;
@@ -18,7 +18,7 @@ let
 in
 {
   desktopPackage=lib.hiPrio fileDesktop;
-  package=pkgs.jetbrains.idea.overrideAttrs (old: {
+  package=(lib.attrByPath (lib.splitString "." editor.attribute) (throw "Unknown archive base package") pkgs).overrideAttrs (old: {
       pname = name;
       inherit version;
       passthru = (old.passthru or { }) // {

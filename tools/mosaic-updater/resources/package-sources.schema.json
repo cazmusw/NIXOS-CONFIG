@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mosaic package sources, version 1",
+  "title": "Mosaic package sources, version 2",
   "$defs": {
     "package": {
       "type": "object",
@@ -417,116 +417,205 @@
       "required": [
         "path"
       ]
-    }
-  },
-  "type": "object",
-  "properties": {
-    "formatVersion": {
-      "const": 1
     },
-    "packages": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/package"
-      }
-    },
-    "choices": {
-      "type": "object",
-      "additionalProperties": {
-        "enum": [
-          "stable",
-          "unstable"
-        ]
-      }
-    },
-    "appImages": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/application"
-      }
-    },
-    "editor": {
+    "views": {
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
+        "formatVersion": {
+          "const": 2
         },
-        "title": {
-          "type": "string",
-          "minLength": 1
+        "packages": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/package"
+          }
         },
-        "version": {
-          "type": "string",
-          "maxLength": 160,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+~-]*$"
+        "choices": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "stable",
+              "unstable"
+            ]
+          }
         },
-        "sha256": {
-          "type": "string",
-          "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+        "appImages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/application"
+          }
         },
-        "category": {
-          "type": "string",
-          "minLength": 1
+        "editor": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+~-]*$"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1
+            },
+            "buildNumber": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+~-]*$"
+            },
+            "mimeTypes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$"
+            },
+            "urlTemplate": {
+              "type": "string",
+              "pattern": "^https://[^\\s]+$"
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "sha256",
+            "buildNumber"
+          ]
         },
-        "buildNumber": {
-          "type": "string",
-          "maxLength": 160,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+~-]*$"
+        "local": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "builder",
+              "pname",
+              "urlTemplate",
+              "release"
+            ],
+            "properties": {
+              "builder": {
+                "enum": [
+                  "binaryBundle",
+                  "embeddedAppImage"
+                ]
+              },
+              "pname": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_+-]+$"
+              },
+              "urlTemplate": {
+                "type": "string",
+                "pattern": "^https://[A-Za-z0-9._~%/:?&=+#,@{}-]+$"
+              },
+              "release": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "hash"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9._+-]*$"
+                  },
+                  "hash": {
+                    "type": "string",
+                    "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+                  }
+                }
+              }
+            }
+          }
         },
-        "mimeTypes": {
+        "shell": {
+          "type": "object",
+          "properties": {
+            "repo": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
+            },
+            "ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rev": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "narHash": {
+              "type": "string",
+              "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+            },
+            "package": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
+            }
+          }
+        },
+        "libraries": {
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
           }
         },
-        "url": {
-          "type": "string",
-          "pattern": "^https://[^\\s]+$"
+        "modules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
         },
-        "urlTemplate": {
-          "type": "string",
-          "pattern": "^https://[^\\s]+$"
-        }
-      },
-      "required": [
-        "name",
-        "version",
-        "sha256",
-        "buildNumber"
-      ]
-    },
-    "local": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object"
-      }
-    },
-    "shell": {
-      "type": "object",
-      "properties": {
-        "repo": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$"
+        "desktopModules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/module"
+          }
         },
-        "ref": {
-          "type": "string",
-          "minLength": 1
+        "updater": {
+          "type": "object"
         },
-        "rev": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
-        },
-        "narHash": {
-          "type": "string",
-          "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
-        },
-        "package": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
+        "runtime": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^([a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)$"
+            }
+          },
+          "required": [
+            "version",
+            "sha256"
+          ]
         }
       }
+    }
+  },
+  "type": "object",
+  "required": [
+    "formatVersion",
+    "applications"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 2
     },
     "libraries": {
       "type": "array",
@@ -547,8 +636,56 @@
         "$ref": "#/$defs/module"
       }
     },
-    "updater": {
-      "type": "object"
+    "applications": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_+-]+([.][A-Za-z0-9_+-]+)*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "package",
+              "appimage",
+              "appimageOverride",
+              "archive",
+              "github",
+              "fetchzip",
+              "tarball",
+              "sourceOverride",
+              "binaryRecipe",
+              "local",
+              "selection",
+              "shell",
+              "editor",
+              "runtime",
+              "updater"
+            ]
+          },
+          "settings": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "propertyNames": {
+    "not": {
+      "enum": [
+        "packages",
+        "choices",
+        "appImages",
+        "editor",
+        "local",
+        "shell",
+        "updater",
+        "runtime"
+      ]
     }
   }
 }

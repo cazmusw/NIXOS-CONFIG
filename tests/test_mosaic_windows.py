@@ -6,7 +6,7 @@ import sys
 import os
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "modules/applications"))
+sys.path.insert(0, str(ROOT / "modules/compatibility"))
 from windows.catalog import Catalog
 from windows.registry import scan, local_target
 from windows.formats import inspect_file, arguments

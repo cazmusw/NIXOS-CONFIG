@@ -8,14 +8,14 @@ import sys
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    default = Path("/mnt/main/PROJECTS/VISUAL STUDIO/NIXOS-CONFIG")
+    default = Path.home() / "NIXOS-CONFIG"
     parser.add_argument("config", type=Path, nargs="?", default=default if default.is_dir() else Path("/etc/nixos"))
     parser.add_argument("--list-json", action="store_true", help="print the local inventory")
     args = parser.parse_args()
     if args.list_json:
         from dataclasses import asdict
         import backend
-        from ui.legacy import desktop_inventory
+        from ui.inventory import desktop_inventory
         import subprocess
         try:
             root = backend.config_directory(args.config)

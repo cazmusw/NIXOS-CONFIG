@@ -104,8 +104,9 @@ class Revisions:
               "content":obj["before"]}
         plan=model.restore_draft(as_bytes(body))
         if plan.errors:raise ModelError("\n".join(plan.errors))
-        if model.document!=original:
-            raise ModelError("Требуется отдельная проверка восстановления старого формата")
+        from manifest import pack
+        if pack(model.document)!=original:
+            raise ModelError("Восстановленный документ отличается от сохранённой копии")
         # Show canonical values, including precision-preserving numeric text,
         # without an unrelated complete diff for formatting changes.
         from project_storage import encode

@@ -1,8 +1,8 @@
-{ pkgs, mosaicDeclared, ... }: {
+{ pkgs, lib, mosaicDeclared, ... }:
+let data = import ../../versions; in {
   programs.labwc.enable = true;
   # This is the Labwc session, not a generic Sway/Hyprland session.
   programs.labwc.package = let
-    data = import ../../versions;
     key = builtins.head data.roles.compositor;
   in if (data.packages.${key}.attribute or key) == "labwc" then mosaicDeclared.${key}
      else throw "Selected compositor is incompatible with the installed Labwc session: ${key}";
@@ -16,7 +16,7 @@
   services.greetd = {
     enable = true;
     settings.default_session = {
-      command = "${pkgs.tuigreet}/bin/tuigreet --time --cmd '${pkgs.uwsm}/bin/uwsm start -- labwc.desktop'";
+      command = "${mosaicDeclared.tuigreet}/bin/tuigreet ${lib.optionalString data.packages.tuigreet.settings.showTime "--time"} --cmd '${pkgs.uwsm}/bin/uwsm start -- labwc.desktop'";
       user = "greeter";
     };
   };

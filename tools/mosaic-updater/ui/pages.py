@@ -140,7 +140,7 @@ class Pages:
             card=group(self.content,key,node.get("rev") or tr("Ревизия неизвестна","Unknown revision"))
             disclosure(card,tr("Закрепление flake.lock","Lock details"),pretty(node))
         for s,k,v in records(self.model.document):
-            if s in ("local","appImages","editor","shell") or (s=="packages" and isinstance(v,dict) and v.get("type","nixpkgs")!="nixpkgs"):
+            if s in ("local","appImages","editor","shell","runtime","updater") or (s=="packages" and isinstance(v,dict) and v.get("type","nixpkgs")!="nixpkgs"):
                 self.content.append(button(k+" · "+s,lambda s=s,k=k:self.show_detail(s,k)))
 
     def page_groups(self):

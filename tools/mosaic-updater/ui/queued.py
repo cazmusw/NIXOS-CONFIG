@@ -28,7 +28,7 @@ class Bundles:
             matching = [x for x in doc[section] if isinstance(x,dict) and x.get("name")==key]
             if len(matching)==1:
                 current = matching[0]
-        elif section in ("editor","shell") and len(path)==1:
+        elif section in ("editor","shell","runtime") and len(path)==1:
             current = doc.get(section)
         after = p.get("after")
         matches = isinstance(after,dict) and isinstance(current,dict) and _eq(current,p.get("before"))
@@ -44,7 +44,7 @@ class Bundles:
         else:
             if not baseline_matches:
                 raise ValueError(tr("Устаревший снимок. Повторите проверку.","Stale snapshot. Check the update again."))
-            if not ((len(path)==1 and section in ("editor","shell")) or
+            if not ((len(path)==1 and section in ("editor","shell","runtime")) or
                     (len(path)==2 and section in ("packages","appImages") and key) or
                     (len(path)==3 and section=="packages" and key and path[2]=="release")):
                 raise ValueError(tr("Недопустимый путь обновления.","Unsupported update path."))

@@ -6,17 +6,23 @@ ETC_DIR=/etc
 LOCK_FILE=/run/nixos-config-install.lock
 SOURCE_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 mode=install
-case "${1:-}" in
-  '') ;;
-  --check) mode=check ;;
-  -h|--help)
-    printf '%s\n' 'Использование: sudo bash install.sh [--check]' \
-      'Без аргументов: сборка и активация поколения NixOS в текущем сеансе.' \
-      '--check: только сборка, без изменения /etc/nixos; sudo не обязателен.'
-    exit 0 ;;
-  *) printf 'Неизвестный аргумент: %s\n' "$1" >&2; exit 2 ;;
-esac
-if (( $# > 1 )); then printf 'Слишком много аргументов.\n' >&2; exit 2; fi
+profile_user=''
+grub_device=''
+while (( $# )); do
+  case "$1" in
+    --check) mode=check ;;
+    --user|--grub-device)
+      [[ $# -ge 2 && -n $2 && $2 != -* ]] || { echo "Пропущено значение $1" >&2; exit 2; }
+      if [[ $1 == --user ]]; then profile_user=$2; else grub_device=$2; fi
+      shift ;;
+    -h|--help)
+      echo 'sudo bash install.sh [--check] [--user ИМЯ] [--grub-device ДИСК]'
+      echo 'Без --check выполняется установка и переключение системы. Для BIOS укажи диск GRUB.'
+      exit 0 ;;
+    *) printf 'Неизвестный аргумент: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 for tool in nix cp mktemp rm mv; do
   command -v "$tool" >/dev/null || { printf 'Не найдена команда: %s\n' "$tool" >&2; exit 1; }
@@ -79,6 +85,11 @@ trap 'exit 143' TERM HUP
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/nixos-install.XXXXXXXX")
 mkdir -- "$work_dir/config"
 cp -a -- "$SOURCE_DIR/." "$work_dir/config/"
+profile_dir="$work_dir/config/hosts/nixos"
+[[ -d $profile_dir && ! -L $work_dir/config/hosts && ! -L $profile_dir ]] || { echo "Нет каталога профиля" >&2; exit 1; }
+bash "$profile_dir/prepare-profile.sh" "$profile_user" "$grub_device" > "$work_dir/profile.nix"
+[[ -s $work_dir/profile.nix ]] || { echo "Пустой аппаратный профиль" >&2; exit 1; }
+mv -T -- "$work_dir/profile.nix" "$profile_dir/hardware-configuration.nix"
 flake="path:$work_dir/config#nixosConfigurations.nixos.config.system.build.toplevel"
 # Keep both stages on the local daemon by default, including under sudo.
 export NIX_REMOTE="${NIX_REMOTE:-daemon}"

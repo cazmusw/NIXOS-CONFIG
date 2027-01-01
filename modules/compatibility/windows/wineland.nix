@@ -1,5 +1,4 @@
-{ pkgs }:
-let pin = (import ../../../versions/windows-runners.nix).wineland; in
+{ pkgs, pin }:
 pkgs.stdenvNoCC.mkDerivation {
   pname = "proton-wineland";
   inherit (pin) version;

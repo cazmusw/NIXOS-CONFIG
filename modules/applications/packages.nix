@@ -2,8 +2,13 @@
 let
   data = import ../../versions;
   groups = data.groups;
-  java = data.programs.java or null;
-  include = name: !(mosaicSelected ? ${name});
+  managed = builtins.attrNames (lib.filterAttrs (_: c: c.installViaProgram or false) data.packages);
+  include = name: !(mosaicSelected ? ${name}) && !(builtins.elem name managed);
+  variables = lib.concatMap (name:
+    lib.mapAttrsToList (variable: path: {
+      name = variable;
+      value = "${mosaicSelected.${name} or mosaicDeclared.${name}}/${path}";
+    }) (data.packages.${name}.environment or {})) (builtins.attrNames data.packages);
   roots = map (name: lib.attrByPath (lib.splitString "." name)
     (throw "Unknown development library: ${name}") pkgs) data.libraries;
   tool = name: let cfg=data.packages.${name}; in
@@ -18,14 +23,7 @@ let
         (if builtins.isList deps then deps else []));
   });
 in {
-  programs.java = lib.mkIf (java != null) {
-    enable = true;
-    package = mosaicDeclared.${java};
-  };
-  environment.sessionVariables = lib.optionalAttrs (java != null) {
-    JAVA_HOME = "${mosaicDeclared.${java}}/lib/openjdk";
-  } // {
-
+  environment.sessionVariables = builtins.listToAttrs variables // {
     PKG_CONFIG_PATH = lib.concatStringsSep ":" [
       (lib.makeSearchPathOutput "dev" "lib/pkgconfig" libs)
       (lib.makeSearchPathOutput "dev" "share/pkgconfig" libs)
@@ -38,7 +36,7 @@ in {
   };
 
   # Replace only the explicitly selected application, not its system-wide dependencies.
-  environment.systemPackages = builtins.attrValues mosaicSelected
+  environment.systemPackages = builtins.attrValues (removeAttrs mosaicSelected managed)
     ++ map tool (builtins.filter include
       (builtins.concatLists (builtins.attrValues groups)));
 }

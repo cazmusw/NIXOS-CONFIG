@@ -1,4 +1,4 @@
-{ system, versions, bySource, systemConfig, localPackages, declared, shellPackage }:
+{ system, versions, bySource, systemConfig, localPackages, declared, shellPackage, shellRevision }:
 let
   b=builtins; inherit (systemConfig) pkgs;
   # Count only actual direct system profile outputs. pname, titles and desktop
@@ -46,7 +46,7 @@ in {
   inherit (versions) modules desktopModules roles programs;
   packages=b.listToAttrs (map row keys);
   local=b.mapAttrs (key: p: other "local" key "local" "local" key p) localPackages;
-  appImages=b.listToAttrs (map (a: {name=a.name;value=other "appImages" a.name "upstream" "appimage" a.name (mkImage a).package;}) versions.craft);
+  appImages=b.listToAttrs (map (a: {name=a.name;value=other "appImages" a.name "upstream" "appimage" a.name (mkImage a).package;}) versions.appImages);
   editor=if versions.editor==null then null else other "editor" versions.editor.name "upstream" "archive" versions.editor.name editorPackage.package;
-  shell=(other "shell" "mosaic-shell-tools" "vibeshell" "shell" versions.shell.package shellPackage) // {revision=versions.shell.rev;};
+  shell=(other "shell" "mosaic-shell-tools" "vibeshell" "shell" versions.shell.package shellPackage) // {revision=shellRevision;};
 }

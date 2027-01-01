@@ -1,15 +1,15 @@
 { flake }:
 let
   lib = flake.inputs.nixpkgs.lib;
-  base = builtins.fromJSON (builtins.readFile ../versions/legacy-package-baseline.json);
+  base = builtins.fromJSON (builtins.readFile ../settings/package-sources.json);
   read = import ../versions/read-manifest.nix;
   fails = x: !(builtins.tryEval (builtins.deepSeq x true)).success;
-  clear = read (base // { packages = removeAttrs base.packages ["firefox"]; });
-  grouped = read (base // { packages = base.packages // { reader = {source="stable";attribute="nano";group="terminal";}; }; });
+  clear = read (base // { applications = removeAttrs base.applications ["firefox"]; });
+  grouped = read (base // { applications = base.applications // { reader = {type="package";source="stable";attribute="nano";group="terminal";}; }; });
   independent = import ../overlays/applications.nix { inputs=flake.inputs;system=flake.mosaicApplications.system;
-    versions = grouped // { packages = { renamed = base.packages.gdlauncher-carbon; }; };
+    versions = grouped // { packages = { renamed = grouped.packages.gdlauncher-carbon; }; };
   };
-  allTyped = lib.filterAttrs (_: c: c ? type) base.packages;
+  allTyped = lib.filterAttrs (_: c: c.type != "nixpkgs") grouped.packages;
   overlayFor = packages: (import ../overlays/applications.nix { inputs=flake.inputs;system=flake.mosaicApplications.system;
     versions=grouped // {inherit packages;};
   }) {} p;
@@ -19,20 +19,31 @@ let
   search = flake.mosaicPackageSearch;
   detail = (search {source="stable"; packages=["nano"]; details=true;}).nano;
   cases = {
-    oldFlat = (read {nano="unstable";}).choices.nano == "unstable";
-    oldNested = let v=read {choices.nano="unstable";}; in v.choices.nano=="unstable" && v.packages == (read base).packages;
-    groupUnicode = let v=read (base // {packages=base.packages // { reader.source="stable";reader.group="Мои утилиты";};});
+    localBuilderAliases = let
+      build = import ../modules/applications/builders.nix { pkgs = p; };
+      renamed = read (base // { applications = lib.mapAttrs'
+        (key: item: lib.nameValuePair (if item.type == "local" then "copy-" + key else key) item)
+        base.applications; });
+    in builtins.all (key: (build renamed.local.${"copy-" + key}).drvPath ==
+      flake.packages.${flake.mosaicApplications.system}.${key}.drvPath) (builtins.attrNames grouped.local);
+    noRecipePath = fails (read (base // { applications.bad = {
+      type="local"; recipe="./untrusted.nix";
+    }; })).local;
+    oldFlat = fails (read {nano="unstable";});
+    oldNested = fails (read {formatVersion=1;packages={};});
+    missingType = fails (read {formatVersion=2; applications.demo.source="stable";});
+    groupUnicode = let v=read (base // {applications=base.applications // { reader.type="package";reader.source="stable";reader.group="Мои утилиты";};});
       in builtins.elem "reader" v.groups."Мои утилиты";
-    specialChoice = fails (read (base // {choices.nano="nixpkgs-chatgpt";})).choices;
-    oldEmpty = (read {}).packages == (read base).packages;
-    remove = !(clear.packages ? firefox) && lib.any (m: m.path == "modules/applications/firefox.nix" && !m.enabled) clear.modules;
+    specialChoice = fails (read (base // {applications.nano={type="selection";source="nixpkgs-chatgpt";};})).choices;
+    oldEmpty = fails (read {});
+    remove = !(clear.packages ? firefox) && !(clear.programs ? firefox);
     addGroup = builtins.elem "reader" grouped.groups.terminal;
     renamed = (independent {} p).renamed.drvPath == flake.nixosConfigurations.nixos.pkgs.gdlauncher-carbon.drvPath;
     allSpecialAliases = builtins.all (k: aliases.${"test-" + k}.drvPath==originals.${k}.drvPath) (builtins.attrNames allTyped);
-    requiredRole = fails (read (base // {packages=removeAttrs base.packages ["labwc"]; })).roles;
-    collision = fails (read (base // {packages=base.packages // {second=base.packages.labwc;};})).roles;
+    requiredRole = fails (read (base // {applications=removeAttrs base.applications ["labwc"]; })).roles;
+    collision = fails (read (base // {applications=base.applications // {second=base.applications.labwc;};})).roles;
     multiRole = builtins.length grouped.roles.fonts == 4;
-    pinnedChoice = fails (read (base // {choices.gdlauncher-carbon="unstable";})).choices;
+    pinnedChoice = fails (read (base // {applications.gdlauncher-carbon=base.applications.gdlauncher-carbon // {channelOverride="unstable";};})).choices;
     types = builtins.sort builtins.lessThan (builtins.fromJSON (builtins.readFile ../versions/package-types.json)) ==
       builtins.attrNames (import ../overlays/package-handlers.nix {lib=lib;prev=p;inputs=flake.inputs;sets={};system="x86_64-linux";});
     modulePath = fails (read (base // { modules = [{path="../example.nix";}]; })).modules;

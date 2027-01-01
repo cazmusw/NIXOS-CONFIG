@@ -4,13 +4,7 @@
   {
     lockAll = true;
 
-    settings."org/gnome/desktop/wm/preferences" = {
-      button-layout = ":minimize,maximize,close";
-    };
-    settings."org/gnome/desktop/interface" = {
-      color-scheme = "prefer-dark";
-      gtk-theme = "Adwaita-dark";
-    };
+    settings = (import ../../versions).shell.settings.dconf;
   }
   ];
   fonts.packages = (map (k: mosaicDeclared.${k}) ((import ../../versions).roles.fonts or [])) ++ (with pkgs; [

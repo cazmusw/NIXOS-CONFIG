@@ -25,8 +25,8 @@ class Transactions(unittest.TestCase):
         base = Path(self.tmp.name)
         self.root = base / "проект с пробелами"
         self.root.mkdir()
-        self.base = b'{"formatVersion":1,"packages":{}}\n'
-        self.candidate = b'{"packages":{},"choices":{"hello":"stable"}}\n'
+        self.base = b'{"formatVersion":2,"applications":{}}\n'
+        self.candidate = b'{"formatVersion":2,"applications":{"hello":{"type":"selection","source":"stable"}}}\n'
         self.manifest = self.root / "settings/package-sources.json"
         self.manifest.parent.mkdir()
         self.manifest.write_bytes(self.base)
@@ -104,7 +104,8 @@ else: sys.exit(7)
         self.assertFalse(self.log.exists())
 
     def test_symlink_and_metadata_mode_changes_not_followed(self):
-        sibling=self.root / "settings/easyeffects.nix"
+        sibling=self.root / "versions/system.nix"
+        sibling.parent.mkdir(exist_ok=True)
         sibling.symlink_to(self.manifest)
         with self.assertRaises(txm.TransactionError): self.prepare()
         sibling.unlink(); sibling.write_text("{}")
@@ -176,7 +177,7 @@ else: sys.exit(7)
         self.assertTrue(all(set(r)=={"time","stage","plan_id"} for r in txm.history(self.root)))
 
     def test_unclassified_file_refused_before_any_export_to_nix(self):
-        for name in (".env", "private-credentials.txt", "settings/recipe.nix", "settings/easyeffects-local.nix"):
+        for name in (".env", "private-credentials.txt", "settings/recipe.nix", "settings/private.nix"):
             with self.subTest(name=name):
                 private=self.root/name
                 private.write_text("NOT FOR STORE")
@@ -199,7 +200,7 @@ else: sys.exit(7)
         self.assertFalse((self.root/"state").exists())
 
     def test_final_manifest_schema_checked_before_spawning_nix(self):
-        for new in (b'{"packages":[]}', b'{"packages":{"abc":{"source":"no-such-input"}}}'):
+        for new in (b'{"packages":[]}', b'{"formatVersion":2,"applications":{"abc":{"type":"package","source":"no-such-input"}}}'):
             with self.subTest(blob=new),self.assertRaises(txm.TransactionError):
                 with txm.Transaction.prepare(self.root,new,digest(self.base)) as t: t.check()
         self.assertFalse(self.log.exists())
@@ -214,7 +215,8 @@ else: sys.exit(7)
     def test_hardlinked_nix_input_refused_before_export(self):
         actual=self.root.parent/"not-a-project-input"
         actual.write_text("private")
-        linked=self.root/"settings/easyeffects.nix"
+        linked=self.root/"versions/system.nix"
+        linked.parent.mkdir(exist_ok=True)
         os.link(actual,linked)
         with self.assertRaises(txm.TransactionError): self.prepare()
         self.assertFalse(self.log.exists())
@@ -235,33 +237,13 @@ else: sys.exit(7)
         with self.assertRaisesRegex(txm.TransactionError,"хеш") as caught: self.prepare().check()
         self.assertNotIn("private.local",str(caught.exception))
 
-    def test_direct_transaction_migration_rejects_customized_legacy_inputs(self):
-        # The frozen baseline is from the installed tool. A customized old
-        # versions file must not be silently mapped to that unrelated baseline.
-        import project_model
-        (self.root/"versions").mkdir()
-        version=self.root/"versions/packages.nix"
-        version.write_text("{ /* actually customized */ }")
-        (self.root/"versions/read-manifest.nix").write_text("{}")
-        legacy_raw=b'{"hello":"stable"}'
-        self.manifest.write_bytes(legacy_raw)
-        def resource(name):
-            if name=="legacy-package-inputs.json":
-                return {"versions/packages.nix":digest(b"{}")}
-            if name=="legacy-package-baseline.json":
-                return {"formatVersion":1,"packages":{"known":{"source":"stable"}}}
-            raise AssertionError(name)
-        with mock.patch.object(project_model,"_resource",side_effect=resource):
-            with self.assertRaisesRegex(txm.TransactionError,"перенос"):
-                with txm.Transaction.prepare(self.root,self.candidate,digest(legacy_raw)): pass
-            self.assertFalse(self.log.exists())
-            # Verified old input, with explicit modern loader, permits a
-            # bona fide migration. It still never changes the source file.
-            version.write_text("{}")
-            modern=b'{"formatVersion":1,"packages":{"known":{"source":"stable"}},"choices":{"hello":"stable"}}'
-            with txm.Transaction.prepare(self.root,modern,digest(legacy_raw)) as t:
-                self.assertIn("settings/package-sources.json",t.preview["project_changes"])
-            self.assertEqual(self.manifest.read_bytes(),legacy_raw)
+    def test_transaction_rejects_flat_input(self):
+        old=b'{"hello":"stable"}'
+        self.manifest.write_bytes(old)
+        with self.assertRaises(txm.TransactionError):
+            txm.Transaction.prepare(self.root,self.candidate,digest(old))
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.manifest.read_bytes(),old)
 
     def test_transaction_does_not_downgrade_canonical_manifest_to_legacy(self):
         with self.assertRaises(txm.TransactionError):
@@ -287,7 +269,7 @@ else: sys.exit(7)
         for old,new in ((partial,self.candidate),(self.base,partial)):
             with self.subTest(old=old,new=new):
                 self.manifest.write_bytes(old)
-                with self.assertRaisesRegex(txm.TransactionError,"packages"):
+                with self.assertRaisesRegex(txm.TransactionError,"applications"):
                     with txm.Transaction.prepare(self.root,new,digest(old)): pass
                 self.assertEqual(self.manifest.read_bytes(),old)
                 self.assertFalse(self.log.exists())

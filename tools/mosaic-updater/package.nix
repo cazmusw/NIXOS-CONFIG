@@ -1,16 +1,16 @@
-{ lib, stdenvNoCC, python3, gtk4, glib, gobject-introspection, wrapGAppsHook4
+{ version, lib, stdenvNoCC, python3, gtk4, glib, gobject-introspection, wrapGAppsHook4
 , makeWrapper, desktop-file-utils, nix, coreutils, gitMinimal, rustPlatform, pkg-config, enableNativeWindow ? false }:
 let python = python3.withPackages (ps: [ ps.pygobject3 ]);
     nativeCore = rustPlatform.buildRustPackage {
       pname = "mosaic-updater-core";
-      version = "0.3.0";
+      inherit version;
       src = ./native;
       cargoLock.lockFile = ./native/Cargo.lock;
       doCheck = true;
     };
     nativeStorage = rustPlatform.buildRustPackage {
       pname = "mosaic-updater-storage";
-      version = "0.3.0";
+      inherit version;
       src = ./native-storage;
       cargoLock.lockFile = ./native-storage/Cargo.lock;
       doCheck = true;
@@ -20,7 +20,7 @@ let python = python3.withPackages (ps: [ ps.pygobject3 ]);
     };
     nativeShell = rustPlatform.buildRustPackage {
       pname = "mosaic-updater-shell";
-      version = "0.3.0";
+      inherit version;
       src = ./native-gtk;
       cargoLock.lockFile = ./native-gtk/Cargo.lock;
       nativeBuildInputs = [ pkg-config ];
@@ -32,7 +32,7 @@ let python = python3.withPackages (ps: [ ps.pygobject3 ]);
     };
 in stdenvNoCC.mkDerivation {
   pname = "mosaic-updater";
-  version = "0.3.0";
+  inherit version;
   src = ./.;
   strictDeps = true;
   nativeBuildInputs = [ gobject-introspection wrapGAppsHook4 makeWrapper ];

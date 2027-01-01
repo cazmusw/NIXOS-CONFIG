@@ -89,7 +89,7 @@ class SourceFields(unittest.TestCase):
         self.assertEqual(paired_release("appImages",before,{"version":"2"}),
                          {"version":"2","sha256":"a"*64})
         self.assertEqual(paired_release("shell",{"rev":"b"*40,"narHash":"existing"},{"ref":"topic"}),
-                         {"ref":"topic","rev":"b"*40,"narHash":"existing"})
+                         {"ref":"topic"})
 
 class Integration(unittest.TestCase):
     def test_candidate_bundle_stays_frozen_and_separate_from_project(self):
@@ -100,21 +100,21 @@ class Integration(unittest.TestCase):
             root=Path(d);(root/"settings").mkdir()
             shell={"repo":"example/shell","ref":"main","rev":"a"*40,"narHash":"sha256-"+"A"*43+"=","package":"desktop"}
             path=root/"settings/package-sources.json"
-            path.write_text(json.dumps({"packages":{},"choices":{},"shell":shell}))
+            path.write_text(json.dumps({"formatVersion":2,"applications":{"mosaic-shell-tools":{"type":"shell",**shell}}}))
             original=path.read_bytes()
             ctl=Bundles();ctl.model=ProjectModel.open(root,channels=("stable",));ctl.directory=root;ctl.source_options=("stable",)
             ctl.model.add_package("vlc","stable","video")
             before=ctl.model.plan().baseline_sha256
             update={"file":"settings/package-sources.json","path":["shell"],"before":shell,
-                    "after":dict(shell,rev="b"*40,narHash="sha256-"+"B"*43+"="),"baseline_sha256":before}
+                    "after":dict(shell,package="desktop-fast"),"baseline_sha256":before}
             lock={"file":"flake.lock","path":[],"before":{},"after":{"nodes":{}},"baseline_sha256":"a"*64}
             ctl.extra={"shell":[lock,update]}
             plan,ext=ctl.candidate()
             self.assertEqual(len(ext),1)
             self.assertEqual(ctl.model.document["shell"],shell)
-            self.assertEqual(json.loads(plan.content)["shell"]["rev"],"b"*40)
+            self.assertEqual(json.loads(plan.content)["applications"]["mosaic-shell-tools"],dict(shell,type="shell",package="desktop-fast"))
             ctl.model.add_package("later","stable","tools")
-            self.assertNotIn("later",json.loads(plan.content)["packages"])
+            self.assertNotIn("later",json.loads(plan.content)["applications"])
             self.assertEqual(path.read_bytes(),original)
             ctl.extra["duplicate"]=[lock]
             self.assertRaises(ValueError,ctl.candidate)

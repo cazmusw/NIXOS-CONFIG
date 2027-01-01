@@ -1,4 +1,4 @@
-"""Unmodified compatibility inventory for --list-json; not used for editor identity."""
+"""Desktop inventory for --list-json; not used for editor identity."""
 import shutil
 import subprocess
 from pathlib import Path

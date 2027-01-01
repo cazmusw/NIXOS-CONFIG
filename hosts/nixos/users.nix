@@ -1,7 +1,8 @@
-{ config, pkgs, lib, ... }: {
-  users.users.catalyst = {
+{ name, uid, home, wheel }:
+{ lib, ... }: {
+  users.users.${name} = {
+    inherit uid home;
     isNormalUser = true;
-    description = "catalyst";
-    extraGroups = [ "networkmanager" "wheel" ];
+    extraGroups = [ "networkmanager" ] ++ lib.optional wheel "wheel";
   };
 }

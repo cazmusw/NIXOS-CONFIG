@@ -1,5 +1,6 @@
 """Queue and prepare/check/build controller. No elevation or shell command paths."""
 from copy import deepcopy
+from manifest import pack
 from difflib import unified_diff
 import json
 import threading
@@ -48,7 +49,7 @@ class Operations(Bundles):
             row.append(button(tr("Исключить обновление","Unqueue update"),lambda k=key:self.remove_extra(k)))
         if plan.changes:
             disclosure(self.content,tr("Сравнить package-sources.json","Compare package-sources.json"),
-                "\n".join(unified_diff(pretty(self.model.baseline_document).splitlines(),pretty(self.model.document).splitlines(),fromfile="project",tofile="draft",lineterm="")))
+                "\n".join(unified_diff(pretty(pack(self.model.baseline_document)).splitlines(),pretty(pack(self.model.document)).splitlines(),fromfile="project",tofile="draft",lineterm="")))
         bar=actions(button(tr("Отменить последнюю правку","Undo last manifest edit"),lambda:self.mutate(self.model.undo)),
                     button(tr("Сбросить всё","Discard all"),lambda:self.ask(tr("Сбросить очередь?","Discard the queue?"),tr("Файлы на диске не изменятся.","Files on disk will not change."),self.reset_all)))
         self.content.append(bar)

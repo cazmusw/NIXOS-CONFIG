@@ -91,7 +91,7 @@ def source_eval(root, source, prefix="", packages=None, details=False):
 
 def project_input(root, name):
     """Bounded read of named inputs only; no link traversal, devices, or FIFOs."""
-    if name not in ("flake.nix","flake.lock",backend.SOURCES,backend.SETTINGS,"tools/mosaic-updater/packages.nix"):
+    if name not in ("flake.nix","flake.lock",backend.SOURCES,"tools/mosaic-updater/packages.nix"):
         raise ValueError("Неизвестный файл проекта.")
     path=Path(root).absolute()/name
     if ".." in path.parts:
@@ -265,8 +265,6 @@ def _entries(doc):
     records = {}
     if not isinstance(doc,dict):
         return records
-    if doc and all(isinstance(v,str) and v in ("stable","unstable") for v in doc.values()):
-        doc = {"choices": doc}
     for sec in ("packages","choices","local"):
         obj = doc.get(sec,{})
         if isinstance(obj,dict):
@@ -275,7 +273,7 @@ def _entries(doc):
     for app in doc.get("appImages",[]) if isinstance(doc.get("appImages"),list) else []:
         if isinstance(app,dict) and isinstance(app.get("name"),str):
             records["appImages",app["name"]] = app
-    for sec,key in (("editor","idea"),("shell","mosaic-shell-tools")):
+    for sec,key in (("editor","idea"),("shell","mosaic-shell-tools"),("runtime","proton-wineland"),("updater","mosaic-updater")):
         entry=doc.get(sec)
         if isinstance(entry,dict):
             records[sec,entry.get("name",key)] = entry
@@ -290,7 +288,7 @@ def _projection(data):
             for key,entry in group.items():
                 if isinstance(entry,dict):
                     records[entry.get("section",section),key]=entry
-    for section,key in (("editor","idea"),("shell","mosaic-shell-tools")):
+    for section,key in (("editor","idea"),("shell","mosaic-shell-tools"),("runtime","proton-wineland"),("updater","mosaic-updater")):
         entry=data.get(section)
         if isinstance(entry,dict):
             records[section,entry.get("key",key)]=entry
@@ -311,7 +309,7 @@ def _native_inventory_inputs(saved,draft):
         for (section,key),value in records.items():
             short=({k:value[k] for k in ("source","attribute") if k in value}
                    if isinstance(value,dict) else value)
-            if section in ("editor","shell"):
+            if section in ("editor","shell","runtime","updater"):
                 short["name"]=key
                 doc[section]=short
             elif section=="appImages":

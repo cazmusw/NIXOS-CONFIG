@@ -1,10 +1,10 @@
-{ config, ... }:
+{ driver }:
+{ config, lib, ... }:
 let versions = import ../../versions;
-in {
-  # Blackwell (RTX 5080) requires NVIDIA's open kernel modules.
+in lib.mkIf (driver != "none") {
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
-    open = true;
+    open = driver == "open";
     modesetting.enable = true;
     nvidiaSettings = true;
     powerManagement.enable = true;

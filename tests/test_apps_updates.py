@@ -7,6 +7,7 @@ from unittest.mock import patch
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/mosaic-updater'))
 import apps_updates as up
+from manifest import pack
 
 
 class Previews(unittest.TestCase):
@@ -24,9 +25,9 @@ class Previews(unittest.TestCase):
                  'locked':{'rev':'b'*40,'narHash':hash_}}}}
         for node in (self.lock['nodes']['n'],self.lock['nodes']['v']):
             node['locked'].update({k:node['original'][k] for k in ('owner','repo','type')})
-        self.doc={'editor':{'version':'3','sha256':'old','buildNumber':'3.0','extra':9},
+        self.doc={'editor':{'name':'idea','version':'3','sha256':'old','buildNumber':'3.0','extra':9},
                   'shell':{'repo':'alice/Shell','ref':'release/main','rev':'b'*40,'narHash':hash_}}
-        for name,doc in [('flake.lock',self.lock),('settings/package-sources.json',self.doc),('versions/updates.json',{})]:
+        for name,doc in [('flake.lock',self.lock),('settings/package-sources.json',pack(self.doc))]:
             (self.root/name).write_text(json.dumps(doc))
         (self.root/'flake.nix').write_text('{}')
         self.obj=up.Updates(self.root)
@@ -45,7 +46,7 @@ class Previews(unittest.TestCase):
         from ui.queued import Bundles
         path=self.root/'settings/package-sources.json'
         exact='1.123456789012345678901234567890123456789'
-        raw=json.dumps({**self.doc,'packages':{}}).encode().replace(b'"extra": 9',b'"extra": '+exact.encode())
+        raw=json.dumps(pack(self.doc)).encode().replace(b'"extra": 9',b'"extra": '+exact.encode())
         self.assertIn(exact.encode(),raw)
         path.write_bytes(raw)
         release=up.backend.Release('4','https://download.jetbrains.com/idea/idea-4.tar.gz','a'*64,'4.0')
@@ -74,13 +75,17 @@ class Previews(unittest.TestCase):
             self.assertEqual((self.root/'flake.lock').read_bytes(),baseline)
             self.assertEqual(self.obj.check_channel('unknown')['status'],'unavailable')
 
-    def test_shell_requires_matching_ref_and_both_full_pins(self):
+    def test_shell_updates_only_lock_and_checks_ref(self):
         row=self.obj.check_shell()
         self.assertEqual(row['status'],'changed',row)
         self.assertEqual(row['latest'],'c'*40)
-        self.assertEqual(set(x['file'] for x in row['changes']),{'settings/package-sources.json','flake.lock'})
+        self.assertEqual(set(x['file'] for x in row['changes']),{'flake.lock'})
+        for field in ("rev","narHash"):
+            del self.doc["shell"][field]
+        (self.root/"settings/package-sources.json").write_text(json.dumps(pack(self.doc)))
+        self.assertEqual(self.obj.check_shell()["changes"],row["changes"])
         self.doc['shell']['ref']='wrong/ref'
-        (self.root/'settings/package-sources.json').write_text(json.dumps(self.doc))
+        (self.root/'settings/package-sources.json').write_text(json.dumps(pack(self.doc)))
         self.assertIn(self.obj.check_shell()['status'],('error','unavailable'))
         self.assertEqual(json.loads((self.root/'flake.lock').read_text()),self.lock)
 
@@ -100,13 +105,13 @@ class Previews(unittest.TestCase):
             self.assertEqual(failed['latest'],'2')
             self.assertEqual(failed['last_success'],row['checked_at'])
             self.assertEqual(failed['changes'],[])
-        self.assertEqual(json.loads((self.root/'settings/package-sources.json').read_text()),self.doc)
+        self.assertEqual(json.loads((self.root/'settings/package-sources.json').read_text()),pack(self.doc))
         self.assertEqual(self.obj.check_release('unrecognised')['status'],'unavailable')
 
 
     def test_different_recipe_repo_never_gets_a_known_name_release(self):
         self.doc['packages']={'labwc':{'repo':'other/project','type':'github','release':{'version':'3','hash':'old'}}}
-        (self.root/'settings/package-sources.json').write_text(json.dumps(self.doc))
+        (self.root/'settings/package-sources.json').write_text(json.dumps(pack(self.doc)))
         with patch.object(up.backend,'upstream') as upstream:
             row=self.obj.check_release('labwc')
             self.assertEqual(row['status'],'unavailable',row)
@@ -142,7 +147,7 @@ class Previews(unittest.TestCase):
 
     def test_version_scheme_change_is_not_declared_upgrade(self):
         self.doc['editor']['version']='4.1-preview'
-        (self.root/'settings/package-sources.json').write_text(json.dumps(self.doc))
+        (self.root/'settings/package-sources.json').write_text(json.dumps(pack(self.doc)))
         rel=up.backend.Release('4.1-LTS','https://download.jetbrains.com/idea/idea-4.1-LTS.tar.gz','a'*64,'4.1')
         with patch.object(up.backend,'upstream',return_value=rel):
             self.assertEqual(self.obj.check_release('idea')['status'],'changed')

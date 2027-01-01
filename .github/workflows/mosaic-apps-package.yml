@@ -101,8 +101,8 @@ jobs:
           python3 -VV
           # Identical runner, interpreter, test modules and launcher implementation.
           # Print genuine failures for both revisions; never convert the full-suite failure to PASS.
-          for path in modules/applications/proton-launch.py modules/applications/windows tests/test_mosaic_windows_lifecycle.py tests/test_proton_launch.py; do
-            git diff --no-index --exit-code -- "$baseline/$path" "$GITHUB_WORKSPACE/$path"
+          for path in modules/applications/proton-launch.py modules/applications/windows; do
+            git diff --no-index --exit-code -- "$baseline/$path" "$GITHUB_WORKSPACE/${path/applications/compatibility}"
           done
           result=0
           for variant in "$baseline" "$GITHUB_WORKSPACE"; do

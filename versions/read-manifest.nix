@@ -1,18 +1,28 @@
-# The frozen graph is consulted only for a pre-v1 channel-selection document.
-# A structured manifest is authoritative: removing a package does not resurrect it.
+# Only typed v2 records are accepted. Views below are derived, never loaded separately.
 doc:
 let
   b = builtins;
   fail = msg: throw "Mosaic package-sources.json: ${msg}";
   ensure = cond: msg: value: if cond then value else fail msg;
-  baseline = b.fromJSON (b.readFile ./legacy-package-baseline.json);
-  sections = ["packages" "choices" "local" "appImages" "editor" "shell" "libraries" "modules" "desktopModules" "updater"];
-  structured = b.isAttrs doc && (doc ? formatVersion || b.any (k: b.hasAttr k doc && !b.isString doc.${k}) sections);
-  fingerprints = b.fromJSON (b.readFile ./legacy-package-inputs.json);
-  oldMatches = b.all (key: let file=../. + ("/" + key); in b.pathExists file
-    && b.hashFile "sha256" file == fingerprints.${key}) (b.attrNames fingerprints);
-  raw = if structured && doc ? packages then doc else
-    ensure oldMatches "custom legacy sources require explicit migration" (baseline // (if structured then doc else {choices=doc;}));
+  apps = doc.applications;
+  keysOf = test: b.filter (k: test apps.${k}) (b.attrNames apps);
+  select = test: fn: b.listToAttrs (map (k: {name=k; value=fn k apps.${k};}) (keysOf test));
+  byType = t: select (x: x.type == t) (_: x: b.removeAttrs x ["type"]);
+  singleton = t: key: let items=byType t; in
+    ensure (b.attrNames items == [] || b.attrNames items == [key]) "invalid ${t} identifier" (items.${key} or null);
+  special = ["local" "appimage" "editor" "shell" "updater" "runtime" "selection"];
+  kind = t: if t == "package" then "nixpkgs" else if t == "appimageOverride" then "appimage" else t;
+  named = t: b.attrValues (b.mapAttrs (name: x: x // {inherit name;}) (byType t));
+  editors = named "editor";
+  raw = doc // {
+    packages = select (x: !(b.elem x.type special)) (_: x:
+      (b.removeAttrs x ["channelOverride"]) // {type=kind x.type;});
+    choices = select (x: x ? channelOverride || x.type == "selection")
+      (_: x: if x.type == "selection" then x.source else x.channelOverride);
+    local = byType "local";
+    appImages = named "appimage";
+    editor = ensure (b.length editors <= 1) "multiple editors" (if editors == [] then null else b.head editors);
+  };
   attr = value: b.isString value && b.match "[a-zA-Z0-9_+-]+([.][a-zA-Z0-9_+-]+)*" value != null;
   group = v: b.isString v && b.stringLength v <= 512 && b.match "[^[:cntrl:]]+" v != null && b.match "[ ]*" v == null;
   safeName = name: b.isString name && b.match "[a-zA-Z0-9_+-]+" name != null;
@@ -45,11 +55,16 @@ let
     "unsupported or protected choice: ${name}" src) (raw.choices or {});
   ordered = name: values: ensure (b.isList values && b.length values == b.length (b.attrNames
     (b.listToAttrs (map (s: {name=s;value=true;}) values)))) "duplicate ${name}" values;
-  mods = section: items: let trusted = map (x: x.path) baseline.${section}; in
+  mods = section: items: let
+    trusted = if section == "modules" then [
+      "modules/applications/packages.nix" "modules/applications/printing.nix" "modules/compatibility/proton.nix"
+    ] else map (name: "modules/desktop/" + name)
+      ["session.nix" "authentication.nix" "portals.nix" "theme.nix" "labwc.nix" "notifications.nix" "vibeshell.nix"];
+  in
     ensure (b.isList items && b.length items == b.length (ordered section (map (m: m.path) items)))
       "bad module list: ${section}" (map (m: let path=m.path; req=m.requires or [];
       in ensure (b.elem path trusted && b.isList req && b.all attr req) "invalid module: ${path}" (m // {
-        requires = req; enabled = b.all (r: b.hasAttr r packages || b.hasAttr r choices) req;
+        requires = req; enabled = b.all (r: b.hasAttr r apps) req;
       })) items);
   validHash = x: b.isString x && (b.match "sha256-[A-Za-z0-9+/]{43}=" x != null || b.match "[a-fA-F0-9]{64}" x != null);
   releaseToken = s: b.isString s && b.match "[A-Za-z0-9._+-]+" s != null && !b.elem s ["." ".."];
@@ -57,23 +72,38 @@ let
     releaseToken a.version && validHash a.sha256 && b.isString a.urlTemplate &&
     b.match "https://[A-Za-z0-9._~%/:?&=+#,@{}-]+" a.urlTemplate != null;
   images = raw.appImages or [];
-  editor = if (raw.editor or null) == null then null else ensure (validApp raw.editor &&
+  editor = if (raw.editor or null) == null then null else ensure (validApp raw.editor && attr raw.editor.attribute &&
     releaseToken raw.editor.buildNumber && b.isList raw.editor.mimeTypes &&
     b.all (s: b.isString s && b.match "[A-Za-z0-9.+-]+/[A-Za-z0-9.+_-]+" s != null) raw.editor.mimeTypes)
     "invalid editor release, URL, or MIME configuration" raw.editor;
-  local = b.mapAttrs (k: item: ensure (attr k && b.elem item.recipe (map (v: v.recipe) (b.attrValues baseline.local)))
-    "unapproved local recipe: ${k}" item) (raw.local or {});
+  local = b.mapAttrs (k: item: ensure (attr k && !(item ? recipe) &&
+    b.elem item.builder ["binaryBundle" "embeddedAppImage"] && safeName item.pname &&
+    releaseToken item.release.version && validHash item.release.hash &&
+    b.match "https://[A-Za-z0-9._~%/:?&=+#,@{}-]+" item.urlTemplate != null)
+    "invalid local builder: ${k}" item) raw.local;
   result = {
     inherit packages choices roles programs protected local editor; groups = byField "group";
     libraries = ensure (b.all attr (raw.libraries or [])) "invalid library attribute" (ordered "libraries" (raw.libraries or []));
     modules = mods "modules" (raw.modules or []);
     desktopModules = mods "desktopModules" (raw.desktopModules or []);
-    shell = raw.shell or baseline.shell; updater = raw.updater or baseline.updater;
-    craft = ensure (b.isList images && b.all validApp images &&
+    applications = apps;
+    shell = singleton "shell" "mosaic-shell-tools";
+    updater = singleton "updater" "mosaic-updater";
+    runtime = singleton "runtime" "proton-wineland";
+    appImages = ensure (b.isList images && b.all validApp images &&
       b.length images == b.length (ordered "appImages.name" (map (a: a.name) images))) "invalid AppImage list" images;
-    idea = editor;
     labwc = let c=packages.${b.head roles.compositor}; in c.release or {version=null;};
     system = import ./system.nix;
   };
-in ensure (b.isAttrs doc && (raw.formatVersion or 1) == 1 && b.isAttrs (raw.packages or {}) &&
-  b.isAttrs (raw.choices or {})) "unsupported document or formatVersion" result
+  valid = k: let x=apps.${k}; in attr k && b.isAttrs x && x ? type &&
+    b.elem x.type (special ++ ["package" "appimageOverride"] ++ b.filter (t: !(b.elem t ["nixpkgs" "appimage"])) types)
+    && (x.type != "selection" || b.attrNames x == ["source" "type"])
+    && (!(b.elem x.type ["appimage" "editor"]) || !(x ? name))
+    && (x.type != "runtime" || (k == "proton-wineland" && releaseToken x.version && validHash x.sha256))
+    && (x.type != "updater" || (k == "mosaic-updater" && releaseToken x.version))
+    && (x.type != "shell" || k == "mosaic-shell-tools")
+    && (!(x ? settings) || b.isAttrs x.settings)
+    && (!(x ? channelOverride) || x.type == "package");
+in ensure (b.isAttrs doc && (doc.formatVersion or null) == 2 && b.isAttrs (doc.applications or null)
+  && b.all (k: !(b.hasAttr k doc)) ["packages" "choices" "local" "appImages" "editor" "shell" "updater" "runtime"]
+  && b.all valid (b.attrNames apps)) "expected formatVersion 2 and typed applications" result

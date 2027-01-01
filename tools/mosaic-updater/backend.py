@@ -24,8 +24,6 @@ READ_ONLY_NIX_OPTIONS = (
     "--option", "allow-import-from-derivation", "false",
     "--option", "pure-eval", "true",
 )
-PIN_FILES = ("flake.nix", "flake.lock", "versions/updates.json")
-SETTINGS = "versions/updates.json"
 REPOSITORIES = {
     "labwc": "labwc/labwc",
     "proton-wineland": "nanomatters/proton-salkim",
@@ -338,47 +336,6 @@ def pin(name, release):
     return result
 
 
-def write_update(root, item, release):
-    target = SETTINGS if release else "flake.lock"
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mosaic-updater"
-    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-    key = hashlib.sha256(os.fsencode(root)).hexdigest()
-    with (cache / f"{key}.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        original = {name: (root / name).read_bytes() for name in PIN_FILES}
-        with tempfile.TemporaryDirectory(prefix="mosaic-updates-") as directory:
-            staged = Path(directory) / "config"
-            stage(root, staged)
-            if catalog(staged)[item.name]["version"] != item.configured:
-                raise RuntimeError("Выбранная версия в конфиге изменилась. Повтори проверку.")
-            if release:
-                updates = json.loads(original[SETTINGS])
-                updates[item.name] = pin(item.name, release)
-                (staged / SETTINGS).write_text(json.dumps(updates, indent=2) + "\n")
-            else:
-                update_inputs(staged, item.source)
-            resolved = catalog(staged)
-            if resolved[item.name]["version"] != item.latest:
-                raise RuntimeError("Последняя доступная версия изменилась. Повтори проверку.")
-            command(*NIX, *READ_ONLY_NIX_OPTIONS, "eval", "--no-update-lock-file", "--no-write-lock-file", "--raw",
-                    "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
-                    timeout=300, cwd=staged)
-            if any((root / name).read_bytes() != content for name, content in original.items()):
-                raise RuntimeError("Конфигурация изменилась во время проверки. Повтори проверку.")
-            destination = root / target
-            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as pending:
-                temp = Path(pending.name)
-                try:
-                    pending.write((staged / target).read_bytes())
-                    pending.flush()
-                    os.fsync(pending.fileno())
-                    temp.chmod(destination.stat().st_mode & 0o777)
-                    temp.replace(destination)
-                finally:
-                    temp.unlink(missing_ok=True)
-            return resolved
-
-
 SOURCES = "settings/package-sources.json"
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*")
 PAGE = 24
@@ -404,16 +361,9 @@ class Package:
 
 
 def package_sources(root):
-    path = root / SOURCES
-    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
-        raise ValueError(f"Нужен обычный файл {SOURCES}. Открой актуальную копию NIXOS-CONFIG.")
-    values = json.loads(path.read_bytes())
-    if not isinstance(values, dict) or any(
-        not PACKAGE_NAME.fullmatch(key) or value not in ("stable", "unstable")
-        for key, value in values.items()
-    ):
-        raise ValueError(f"Неверный формат {SOURCES}")
-    return values
+    from manifest import unpack
+    from project_storage import read, decode
+    return unpack(decode(read(root))).get("choices", {})
 
 
 def search_eval(root, args):
@@ -460,53 +410,3 @@ def package_page(root, names, configured):
         results.append(Package(name, info["stable"], info["unstable"], current,
                                selected, choice, blocked))
     return results
-
-
-def write_package(root, package, remove=False):
-    """Validate a single source selection against a disposable copy before replacing it."""
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mosaic-updater"
-    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-    key = hashlib.sha256(os.fsencode(root)).hexdigest()
-    with (cache / f"{key}.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        package_sources(root)
-        paths = (*PIN_FILES, SOURCES, "settings/package-groups.nix", "versions/packages.nix")
-        original = {name: (root / name).read_bytes() for name in paths}
-        with tempfile.TemporaryDirectory(prefix="mosaic-packages-") as directory:
-            staged = Path(directory) / "config"
-            stage(root, staged)
-            choices = package_sources(staged)
-            current = package_page(staged, [package.name], catalog(staged))
-            if current != [package]:
-                raise RuntimeError("Выбор или версия устарели. Повторите поиск.")
-            if remove:
-                if not package.choice:
-                    raise ValueError("Для этого пакета нет отдельного выбора.")
-                del choices[package.name]
-            else:
-                if package.blocked:
-                    raise ValueError(package.blocked)
-                choices[package.name] = package.preferred
-            content = json.dumps(choices, indent=2, sort_keys=True) + "\n"
-            (staged / SOURCES).write_text(content)
-            resolved = catalog(staged)
-            if not remove and resolved.get(package.name, {}).get("version") != package.version:
-                raise RuntimeError("Конфигурация не выбрала предложенную версию.")
-            command("nice", "-n", "15", *NIX, *READ_ONLY_NIX_OPTIONS, "eval", "--no-update-lock-file", "--no-write-lock-file", "--raw",
-                    "path:.#nixosConfigurations.nixos.config.system.build.toplevel.drvPath",
-                    timeout=300, cwd=staged)
-            package_sources(root)
-            if any((root / name).read_bytes() != data for name, data in original.items()):
-                raise RuntimeError("Конфигурация изменилась во время проверки. Повторите поиск.")
-            destination = root / SOURCES
-            with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as pending:
-                temp = Path(pending.name)
-                try:
-                    pending.write(content.encode())
-                    pending.flush()
-                    os.fsync(pending.fileno())
-                    temp.chmod(destination.stat().st_mode & 0o777)
-                    temp.replace(destination)
-                finally:
-                    temp.unlink(missing_ok=True)
-            return resolved

@@ -14,10 +14,11 @@ let
   srcInput = c: inputs.${c.input};
   builder = c: sets.${c.builderSource or c.source} or (bad "unknown builder source");
   template = form: ver: tool: url (lib.replaceStrings ["{version}" "{toolName}"] [ver tool] form);
-  # These trusted installation-time descriptors are not read from the editable
-  # project manifest. A new approved recipe of the same interface is just data.
-  baseline = b.fromJSON (b.readFile ../versions/legacy-package-baseline.json);
-  trusted = b.attrValues baseline.packages;
+  # Installation-time policy for paths that may execute code.
+  trusted = [
+    { type="sourceOverride"; recipe="pkgs/by-name/ch/chatgpt/package.nix"; arguments.codex=null; }
+    { type="binaryRecipe"; recipe="pkgs/by-name/lm/lmstudio/linux.nix"; }
+  ];
   descriptor = kind: c: lib.findFirst (r: (r.type or null)==kind && (r.recipe or null)==c.recipe)
     (bad "recipe not in the approved installation-time allowlist") trusted;
   allowRecipe = kind: c: let r=descriptor kind c; in ok (b.pathExists ("${srcInput c}/${r.recipe}"))
@@ -33,7 +34,7 @@ in {
   });
   github = c: pkg:
     let bits=lib.splitString "/" c.repo; ver=version c.release.version;
-        allowed = lib.concatMap (r: b.concatLists (b.attrValues (r.patches or {}))) trusted;
+        allowed = ["patches/labwc-force-close.patch" "patches/labwc-auto-fullscreen.patch"];
         patches=map (p: ok (b.elem p allowed && b.pathExists ("${inputs.vibeshell.outPath}/${p}")) "unapproved compositor patch" "${inputs.vibeshell.outPath}/${p}")
           ((c.patches or {}).${ver} or []);
     in ok (b.length bits == 2 && b.all token bits) "invalid repository" (pkg.overrideAttrs (old: {

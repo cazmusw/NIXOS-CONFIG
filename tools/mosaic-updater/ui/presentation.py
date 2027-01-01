@@ -77,10 +77,10 @@ def records(doc):
     for v in (doc.get("appImages",[]) if isinstance(doc.get("appImages",[]),list) else []):
         if isinstance(v,dict) and isinstance(v.get("name"),str):
             yield "appImages",v["name"],v
-    for s in ("editor","shell","libraries","modules","desktopModules","updater"):
+    for s in ("editor","shell","libraries","modules","desktopModules","updater","runtime"):
         if s in doc:
             value=doc[s]
-            key=(value.get("name","idea" if s=="editor" else "mosaic-shell-tools") if isinstance(value,dict) and s in ("editor","shell") else s)
+            key=(value.get("name","idea" if s=="editor" else "mosaic-shell-tools") if isinstance(value,dict) and s in ("editor","shell") else {"runtime":"proton-wineland","updater":"mosaic-updater"}.get(s,s))
             yield s,key,value
 
 def pretty(obj):

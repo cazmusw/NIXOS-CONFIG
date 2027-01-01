@@ -33,7 +33,8 @@ cases.extend([
     ("packages","nixpkgs",dict(source="stable"),{"version":"2","hash":b}),
     ("shell",None,dict(repo="o/r",ref="main",rev="a"*40,narHash=a,package="x"),
      dict(ref="release",repo="p/q",rev="b"*40,narHash=b)),
-    ("editor",None,dict(version="1",sha256=a,buildNumber="1",title="old"),
+    ("runtime",None,dict(version="1",sha256=a),dict(version="2",sha256=b)),
+    ("editor",None,dict(name="idea",version="1",sha256=a,buildNumber="1",title="old"),
      dict(version="2",sha256=b,buildNumber="2",title="new")),
     ("appImages",None,dict(name="app",version="1",sha256=a,title="old",category="Media"),
      dict(version="2",sha256=b,title="new")),
@@ -59,7 +60,8 @@ try:
         f=d/"settings/package-sources.json"
         for section,kind,old_record,fields in cases:
             obj=({"app":old_record} if section=="packages" else [old_record] if section=="appImages" else old_record)
-            doc={section:obj,"formatVersion":1,"futurePrecision":"__exact_number__"}
+            from manifest import pack
+            doc=pack({section:obj,"futurePrecision":"__exact_number__"})
             raw=as_bytes(doc).replace(b'"__exact_number__"', b'1.123456789012345678901234567890123456789')
             f.write_bytes(raw)
             for n in range(1,len(fields)+1):

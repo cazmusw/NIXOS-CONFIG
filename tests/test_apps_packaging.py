@@ -36,11 +36,11 @@ class ApplicationsPackageTests(unittest.TestCase):
             (src / "ui/widgets").mkdir(parents=True)
             (src / "resources").mkdir()
             versions.mkdir()
-            for f in ("app.py", "backend.py", "new_runtime.py", "ui/__init__.py",
+            for f in ("app.py", "backend.py", "manifest.py", "new_runtime.py", "ui/__init__.py",
                       "ui/widgets/overview.py", "ui/theme.css", "resources/package-sources.schema.json",
                       "package.nix", "install.sh", "deny.policy"):
                 (src / f).write_text("{}" if f.endswith(".json") else "# resource")
-            for f in ("legacy-package-baseline.json", "legacy-package-inputs.json", "package-types.json"):
+            for f in ("package-types.json",):
                 (versions / f).write_text(json.dumps({"f": f}))
             script = APP / "install-runtime.sh"
             self.assertTrue(script.is_file(), "missing reusable package installation step")
@@ -48,8 +48,7 @@ class ApplicationsPackageTests(unittest.TestCase):
             files = sorted(str(p.relative_to(runtime)) for p in runtime.rglob("*") if p.is_file())
             self.assertEqual(files, sorted([
                 "app.py", "backend.py", "new_runtime.py", "ui/__init__.py", "ui/widgets/overview.py",
-                "ui/theme.css", "resources/package-sources.schema.json", "resources/legacy-package-baseline.json",
-                "resources/legacy-package-inputs.json", "resources/package-types.json"]))
+                "ui/theme.css", "resources/package-sources.schema.json", "manifest.py", "resources/package-types.json"]))
             for p in runtime.rglob("*"):
                 if p.is_file():
                     self.assertEqual(p.stat().st_mode & 0o777, 0o644, str(p))

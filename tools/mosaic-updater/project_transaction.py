@@ -29,10 +29,9 @@ import time
 _INSTALLED = Path("/etc/nixos")
 _MANIFEST = "settings/package-sources.json"
 _PROFILE = "hosts/nixos/hardware-configuration.nix"
-_OPTIONAL_PROFILE = "settings/easyeffects-local.nix"
 _TOP = "path:.#nixosConfigurations.nixos.config.system.build.toplevel"
 _MAX_FILES, _MAX_BYTES = 50_000, 512 * 1024**2
-_SKIP = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".direnv"}
+_SKIP = {".git", ".idea", "__pycache__", ".pytest_cache", ".mypy_cache", ".direnv"}
 _DFLAGS = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_RDONLY
 _FFLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 _HASH = re.compile(r"[a-f0-9]{64}\Z")
@@ -49,7 +48,8 @@ _INPUT_DIRS = frozenset(str(p) for name in _INPUTS for p in Path(name).parents i
 def _audit_only(rel):
     return (rel in {".gitignore", ".github", ".github/workflows", ".github/workflows/mosaic-apps-package.yml",
                     "README.ru.md", "VERIFICATION.txt", "install.sh", "restart-mosaic.sh",
-                    "modules/applications/windows/README.md", "tests", "docs"}
+                    "hosts/nixos/prepare-profile.sh",
+                    "modules/compatibility/windows/README.md", "tests", "docs"}
             or rel.startswith(("tests/", "docs/")))
 
 
@@ -361,7 +361,7 @@ def _staged_updates(tree,original,proposals):
         if not isinstance(proposal,dict) or set(proposal)!={"file","path","before","after","baseline_sha256"}:
             _reject("Неверная структура предложения обновления.")
         name=proposal["file"]
-        if not isinstance(name,str) or name not in ("flake.lock","versions/updates.json"):
+        if not isinstance(name,str) or name != "flake.lock":
             _reject("Изменения этого файла не поддерживаются.")
         if name not in original or original[name].digest!=proposal["baseline_sha256"]:
             _reject("Исходный файл обновления изменился.")
@@ -490,7 +490,7 @@ class Transaction:
                 _reject("Исходный JSON изменился. Пересчитайте план.")
             t._system=_read_installed()
             profile=[_PROFILE]
-            t._verified=bool(t._system and _OPTIONAL_PROFILE not in t._system and
+            t._verified=bool(t._system and
                              _PROFILE in t._system and t._system[_PROFILE].digest and
                              _protected_profile(_INSTALLED,profile))
             if t._verified:
@@ -503,37 +503,19 @@ class Transaction:
             original_raw=(t._tree/_MANIFEST).read_bytes()
             _json(original_raw)
             try:
-                from project_model import _effective_doc, _legacy_checks, _locked_channels
-                from project_storage import decode
-                from project_validation import diagnostics, incomplete_structured, legacy
-                plain_before=decode(original_raw)
-                plain_after=decode(content)
-                if incomplete_structured(plain_before) or incomplete_structured(plain_after):
-                    _reject("Неполный структурированный JSON без packages: требуется явный перенос конфигурации.")
-                legacy_before=legacy(plain_before)
-                legacy_after=legacy(plain_after)
-                if legacy_after and not legacy_before:
-                    _reject("Переход с нового формата на старый список каналов запрещён.")
-                # Verify the original frozen snapshot BEFORE any candidate or
-                # explicit update proposal replaces its legacy inputs.
-                if legacy_before:
-                    problem=_legacy_checks(t._tree)
-                    if problem:
-                        _reject(problem)
+                from project_storage import ModelError
+                from project_model import _effective_doc, _locked_channels
+                from project_validation import diagnostics
                 before=_effective_doc(original_raw)
                 (t._tree/_MANIFEST).write_bytes(content)
                 _staged_updates(t._tree,t._old,proposals)
                 verify_lock_sources(t._tree)
-                # Retaining legacy syntax requires the candidate to retain the
-                # independently verified legacy inputs, too.
-                if legacy_after:
-                    problem=_legacy_checks(t._tree)
-                    if problem:
-                        _reject(problem)
                 errors,t._warnings=diagnostics(_effective_doc(content), _locked_channels(t._tree), t._tree,
                                                previous=before)
             except ImportError:
                 _reject("В установленной программе нет проверенного валидатора схемы.")
+            except ModelError as error:
+                _reject(str(error))
             if errors:
                 _reject("План не прошёл проверку схемы: "+errors[0])
             t._new=_capture(t._tree)
@@ -568,7 +550,7 @@ class Transaction:
             _event(self._root,self._plan_id,"changed")
             _reject("Проект, установленная конфигурация или подготовленный снимок изменились. Пересчитайте план.")
         if self._verified:
-            paths=[_PROFILE]+([_OPTIONAL_PROFILE] if _OPTIONAL_PROFILE in self._system else [])
+            paths=[_PROFILE]
             if not _protected_profile(_INSTALLED,paths):
                 _reject("Права доверенного профиля изменились.")
 

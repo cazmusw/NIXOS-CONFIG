@@ -9,7 +9,7 @@ import struct
 import unittest
 
 R=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(R/"modules/applications"))
+sys.path.insert(0,str(R/"modules/compatibility"))
 from windows.catalog import Catalog
 from windows.backup import preview,retire
 from windows.runners import config
@@ -76,7 +76,7 @@ elif sys.argv[1].endswith("unins000.exe"):
         proton=self.home/"proton"
         proton.mkdir()
         (proton/"proton").touch()
-        self.command=[sys.executable,R/"modules/applications/proton-launch.py","--managed","--wine",prog,"--wineland",proton,sp,prog,proton,scope,ctl]
+        self.command=[sys.executable,R/"modules/compatibility/proton-launch.py","--managed","--wine",prog,"--wineland",proton,sp,prog,proton,scope,ctl]
 
     def call(self,*args,ok=True,extra=None):
         p=subprocess.run([*self.command,*args],env={**self.env,**(extra or {})},capture_output=True,text=True,timeout=6)

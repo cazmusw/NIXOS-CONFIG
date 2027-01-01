@@ -9,12 +9,13 @@ from threading import Lock
 
 import backend
 import native_runtime
+from manifest import unpack
 from apps_catalog import _eval, _eval_clean, context, _source, _projection, project_input, source_snapshot
 
 _REV = re.compile(r"[0-9a-f]{40}")
 _NAR = re.compile(r"sha256-[A-Za-z0-9+/]{43}=")
 _DIGEST = re.compile(r"(?:[a-fA-F0-9]{64}|sha256-[A-Za-z0-9+/]{43}=)")
-_ALLOWED = frozenset(("flake.lock",backend.SOURCES,backend.SETTINGS))
+_ALLOWED = frozenset(("flake.lock",backend.SOURCES))
 
 
 class PreviewError(ValueError):
@@ -93,6 +94,8 @@ def _current_version(entry):
 
 
 def _release_target(doc,name):
+    if name=="proton-wineland" and doc.get("runtime"):
+        return ("runtime",),doc["runtime"]
     if name=="idea" and isinstance(doc.get("editor"),dict):
         return ("editor",),doc["editor"]
     if isinstance(doc.get("appImages"),list):
@@ -169,20 +172,11 @@ class Updates:
         if name not in backend.REPOSITORIES and name!="idea":
             raise Unavailable("Для этой сборки нет проверенного источника отдельных релизов.")
         doc,md=_read(self.root,backend.SOURCES)
-        path,before=_release_target(doc,name)
+        path,before=_release_target(unpack(doc),name)
         if path is None:
-            # Wineland is still read by versions/windows-runners.nix. The legacy updater
-            # otherwise applies only to original flat-choice manifests, never a removed app.
-            if name!="proton-wineland" and any(k in doc for k in ("packages","editor","appImages","shell","choices")):
-                raise Unavailable("В проекте нет отдельного поддерживаемого закрепления.")
-            file=backend.SETTINGS
-            updates,digest=_read(self.root,file)
-            before=updates.get(name,{})
-            current=_eval(self.root,"mosaicUpdaterCatalog").get(name,{}).get("version","")
-            path=(name,)
-        else:
-            file,digest=backend.SOURCES,md
-            current=_current_version(before)
+            raise Unavailable("В проекте нет отдельного поддерживаемого закрепления.")
+        file,digest=backend.SOURCES,md
+        current=_current_version(before)
         if not current:
             raise Unavailable("Текущая версия неизвестна.")
         release=backend.upstream(name)
@@ -210,11 +204,7 @@ class Updates:
             after={**before,**pin}
             if "url" in before:
                 after["url"]=release.url
-            if file==backend.SETTINGS and name not in updates:
-                # Root replacement expresses an absent key without confusing it with JSON null.
-                changes=[_proposal(file,(),updates,{**updates,name:after},digest)]
-            else:
-                changes=[_proposal(file,path,before,after,digest)]
+            changes=[_proposal(file,path,before,after,digest)]
         if _read(self.root,file)[1]!=digest or _read(self.root,backend.SOURCES)[1]!=md:
             raise PreviewError("Исходный проект изменился во время проверки.")
         return dict(status=status,current=current,latest=release.version,changes=changes,
@@ -229,6 +219,7 @@ class Updates:
     def _input(self,name,shell):
         original,ld=_read(self.root,"flake.lock")
         manifest,md=_read(self.root,backend.SOURCES)
+        manifest=unpack(manifest)
         if shell:
             inp="vibeshell"
         else:
@@ -248,9 +239,8 @@ class Updates:
             if shell_entry is not None:
                 repo=original_spec["owner"]+"/"+original_spec["repo"]
                 if (shell_entry.get("repo") not in (repo,"github:"+repo,"https://github.com/"+repo)
-                    or original_spec["ref"]!=shell_entry.get("ref") or
-                    any(before[k]!=shell_entry.get(k) for k in ("rev","narHash"))):
-                    raise PreviewError("Ветка, репозиторий или закрепление shell не совпадает с flake.lock.")
+                    or original_spec["ref"]!=shell_entry.get("ref")):
+                    raise PreviewError("Ветка или репозиторий shell не совпадает с flake.lock.")
         with source_snapshot(self.root) as staged:
             if _read(staged,"flake.lock")[1]!=ld or _read(staged,backend.SOURCES)[1]!=md:
                 raise PreviewError("Проект изменился во время подготовки.")
@@ -277,9 +267,6 @@ class Updates:
         if _read(self.root,"flake.lock")[1]!=ld or _read(self.root,backend.SOURCES)[1]!=md:
             raise PreviewError("Проект изменился во время проверки. Повторите сравнение.")
         changes=[_proposal("flake.lock",(),original,candidate,ld)] if original!=candidate else []
-        if shell and shell_entry is not None and any(before[k]!=updated[k] for k in ("rev","narHash")):
-            after={**shell_entry,**{k:updated[k] for k in ("rev","narHash")}}
-            changes.append(_proposal(backend.SOURCES,("shell",),shell_entry,after,md))
         return dict(status="changed" if changes else "same",current=before["rev"],latest=updated["rev"],
                     narHash=updated["narHash"],changes=changes,affected=_affected(old,new),
                     note=("Требуется сборка оболочки с текущими патчами перед активацией." if shell else

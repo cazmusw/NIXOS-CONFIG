@@ -43,7 +43,12 @@ fn entries(doc: &V) -> Rows<'_> {
             m.insert(("appImages", key), app);
         }
     }
-    for (sec, default) in [("editor", "idea"), ("shell", "mosaic-shell-tools")] {
+    for (sec, default) in [
+        ("editor", "idea"),
+        ("shell", "mosaic-shell-tools"),
+        ("runtime", "proton-wineland"),
+        ("updater", "mosaic-updater"),
+    ] {
         if doc[sec].is_object() {
             m.insert(
                 (sec, doc[sec]["name"].as_str().unwrap_or(default)),
@@ -60,7 +65,12 @@ fn projection(doc: &V) -> Vec<(Key<'_>, &V)> {
             ordered.push(((v["section"].as_str().unwrap_or(sec), k), v));
         }
     }
-    for (sec, default) in [("editor", "idea"), ("shell", "mosaic-shell-tools")] {
+    for (sec, default) in [
+        ("editor", "idea"),
+        ("shell", "mosaic-shell-tools"),
+        ("runtime", "proton-wineland"),
+        ("updater", "mosaic-updater"),
+    ] {
         if doc[sec].is_object() {
             ordered.push((
                 (sec, doc[sec]["key"].as_str().unwrap_or(default)),

@@ -243,6 +243,7 @@ fn manifest(req: &Value) -> Result<Value, String> {
     };
     let section = match path.as_slice() {
         ["editor"] => "editor",
+        ["runtime"] => "runtime",
         ["shell"] => "shell",
         ["packages", key] | ["packages", key, "release"] if !key.is_empty() => "packages",
         ["appImages", key] if !key.is_empty() => "appImages",

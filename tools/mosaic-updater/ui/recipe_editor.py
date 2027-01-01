@@ -1,6 +1,7 @@
 """Expanded recipe editing, explicitly opted in by the user."""
 from gi.repository import Gtk
-from project_validation import RECIPE_PATHS,TYPES
+from project_validation import RECIPE_PATHS
+from manifest import TO_DISK, TO_MODEL
 from .typed_fields import FIELDS,COMMON,field_values,typed_values
 from .widgets import box,button,clear,combo,entry,group,label,tr
 
@@ -9,11 +10,11 @@ def recipe_editor(self,parent,key=None,rec=None):
     exp=Gtk.Expander(label=tr("Редактор типа сборки","Build-type editor"))
     parent.append(exp);outer=box();exp.set_child(outer)
     keyfield=None if key else entry(outer,tr("Ключ новой записи","New entry key"))
-    typ=combo(outer,tr("Тип сборки","Build type"),sorted(TYPES),rec.get("type","nixpkgs"))
+    typ=combo(outer,tr("Тип сборки","Build type"),sorted(TO_MODEL),TO_DISK.get(rec.get("type","nixpkgs"),rec.get("type")))
     form=box()
     def show():
         clear(form)
-        kind=typ()
+        kind=TO_MODEL[typ()]
         if kind not in FIELDS:
             form.append(label(tr("Неизвестный тип. Только чтение.","Unknown type. Read only.")));return
         form.append(label(tr("Результат сначала попадёт в очередь. Перед записью проверьте различия.","This form changes the queue only. Review the diff before saving."),"caption"))

@@ -21,11 +21,11 @@ class ProjectTests(unittest.TestCase):
 
     def open(self, data=None, raw=None):
         self.path.write_bytes(raw if raw is not None else json.dumps(
-            data if data is not None else {"formatVersion": 1, "packages": {}}).encode())
+            pm.pack(data or {})).encode())
         return pm.ProjectModel.open(self.root)
 
     def test_exact_noop_preserves_space_unknown_unicode_and_inode(self):
-        raw = '{ "formatVersion":1, "future": {"ключ":[null, true]} }\r\n'.encode()
+        raw = '{ "formatVersion":2, "applications":{}, "future": {"ключ":[null, true]} }\r\n'.encode()
         model = self.open(raw=raw)
         inode = self.path.stat().st_ino
         self.assertEqual(model.plan().content, raw)
@@ -39,11 +39,11 @@ class ProjectTests(unittest.TestCase):
                 self.open(raw=raw)
             self.assertEqual(self.path.read_bytes(), raw)
 
-    def test_bad_known_types_are_preserved_but_not_savable(self):
-        for data in [{"packages": []}, {"appImages":[{"name":"a"},{"name":"a"}]}, {"formatVersion":2}]:
-            m = self.open(data)
-            self.assertTrue(m.plan().errors)
-            self.assertEqual(json.loads(m.plan().content), data)
+    def test_invalid_applications_are_never_saved(self):
+        for apps in ([], {"a":{}}, {"a":{"type":"nixpkgs"}}, {"a":{"type":[]}}):
+            raw=json.dumps({"formatVersion":2,"applications":apps}).encode()
+            with self.assertRaises(pm.ModelError): self.open(raw=raw)
+            self.assertEqual(self.path.read_bytes(),raw)
 
     def test_collapse_add_remove_and_independent_undo(self):
         m = self.open({"formatVersion":1, "extra":{"x":1}})
@@ -54,7 +54,7 @@ class ProjectTests(unittest.TestCase):
         self.assertFalse(m.plan().changes)
         self.assertTrue(m.undo())
         self.assertEqual(m.document["packages"]["vlc"]["group"],"media")
-        self.assertEqual(json.loads(snapshot.content)["packages"]["vlc"]["group"],"video")
+        self.assertEqual(json.loads(snapshot.content)["applications"]["vlc"]["group"],"video")
 
     def test_fields_collapse_rename_and_revert_one(self):
         data = {"packages":{"vlc":{"group":"video","source":"stable","future":42},
@@ -79,20 +79,14 @@ class ProjectTests(unittest.TestCase):
         self.assertNotIn("vlc",m.document["choices"])
         m.undo()
         m.remove_package("vlc")
-        self.assertEqual(m.document["choices"]["vlc"],"unstable")
-        self.assertTrue(any("choices" in x for x in m.consequences("vlc")))
+        self.assertNotIn("vlc",json.loads(m.plan().content)["applications"])
+        m.undo()
+        self.assertEqual(m.effective("vlc")["source"],"unstable")
 
-    def test_unknown_type_readonly_and_preserved_on_unrelated_edit(self):
-        record = {"type":"futureType","group":"x","future":[1]}
-        m=self.open({"packages":{"a":record}})
-        for op in [lambda:m.set_choice("a","unstable"),lambda:m.set_package_field("a","group","y")]:
-            with self.assertRaises(pm.ModelError):
-                op()
-        m.add_package("vlc","stable","video")
-        self.assertTrue(m.plan().warnings)
-        self.assertTrue(m.save())
-        self.assertEqual(json.loads(self.path.read_bytes())["packages"]["a"],record)
-        self.assertFalse(m.plan().changes)
+    def test_unknown_type_rejected_without_writing(self):
+        raw=b'{"formatVersion":2,"applications":{"a":{"type":"futureType","future":[1]}}}'
+        with self.assertRaises(pm.ModelError): self.open(raw=raw)
+        self.assertEqual(self.path.read_bytes(),raw)
 
     def test_ro_paths_choices_pins_and_bad_attribute_rejected(self):
         m=self.open({"packages":{"tool":{"source":"stable","expectedVersion":"1"}}})
@@ -125,13 +119,13 @@ class ProjectTests(unittest.TestCase):
         m=self.open(orig)
         m.set_package_field("vlc","group","media")
         orig["packages"]["vlc"]["future"]={"new": True}
-        self.path.write_text(json.dumps(orig))
+        self.path.write_text(json.dumps(pm.pack(orig)))
         self.assertTrue(m.save())
         self.assertTrue(m.document["packages"]["vlc"]["future"]["new"])
         m.set_package_field("vlc","group","local")
         disk=m.baseline_document
         disk["packages"]["vlc"]["group"]="external"
-        raw=json.dumps(disk)
+        raw=json.dumps(pm.pack(disk))
         self.path.write_text(raw)
         with self.assertRaises(pm.ConflictError) as cx: m.save()
         self.assertIn(("packages","vlc","group"),cx.exception.paths)
@@ -147,7 +141,7 @@ class ProjectTests(unittest.TestCase):
         n.restore_draft(draft)
         self.assertEqual(n.plan().plan_id,m.plan().plan_id)
         self.assertNotIn("vlc",self.path.read_text())
-        self.path.write_text('{"formatVersion":1,"t":2}')
+        self.path.write_text('{"formatVersion":2,"applications":{},"t":2}')
         with self.assertRaises(pm.ConflictError):
             pm.ProjectModel.open(self.root).restore_draft(draft)
 
@@ -158,7 +152,7 @@ class ProjectTests(unittest.TestCase):
         m.set_release_fields("appImages","first",{"version":"2","sha256":"b"*64})
         disk=m.baseline_document
         disk["appImages"].reverse()
-        self.path.write_text(json.dumps(disk))
+        self.path.write_text(json.dumps(pm.pack(disk)))
         m.save()
         self.assertEqual(m.document["appImages"],[record("last"),
             {**record("first"),"version":"2","sha256":"b"*64}])
@@ -199,7 +193,7 @@ class ProjectTests(unittest.TestCase):
         m.add_package("mpv","stable","video")
         disk=m.baseline_document
         disk["extension"]={"opaque":42}
-        self.path.write_text(json.dumps(disk))
+        self.path.write_text(json.dumps(pm.pack(disk)))
         m.rebase()
         self.assertTrue(m.undo())
         self.assertIn("vlc", m.document["packages"])
@@ -207,7 +201,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(m.document["extension"],disk["extension"])
 
     def test_dotted_unicode_and_unknown_precision_survive_save(self):
-        raw='{"formatVersion":1,"x":1.123456789012345678901,"packages":{}}'.encode()
+        raw='{"formatVersion":2,"x":1.123456789012345678901,"applications":{}}'.encode()
         m=self.open(raw=raw)
         m.add_package("jetbrains.idea-community","stable","Разработка")
         m.save()
@@ -233,19 +227,18 @@ class ProjectTests(unittest.TestCase):
         m=self.open({"shell":{"repo":"test/ok","ref":"main","rev":"a"*40,"narHash":"a"*64,"package":"x"}})
         with self.assertRaises(pm.ModelError):
             m.set_release_fields("shell",None,{"rev":"b"*40})
-        m.set_release_fields("shell",None,{"rev":"b"*40,"narHash":"b"*64})
+        with self.assertRaises(pm.ModelError):
+            m.set_release_fields("shell",None,{"rev":"b"*40,"narHash":"b"*64})
+        m.set_release_fields("shell",None,{"package":"desktop-fast"})
         self.assertTrue(any("совместимости" in x for x in m.plan().warnings))
         m=self.open({"local":{"a":{"recipe":"not-approved.nix"}},"packages":{}})
         self.assertTrue(any("recipe" in x for x in m.plan().errors))
 
     def test_no_unknown_root_to_incomplete_structured_conversion(self):
-        m=self.open({"future": {"active":True}})
-        with self.assertRaises(pm.ModelError): m.add_package("foo","stable","x")
-        self.assertFalse(m.save())
-        self.assertNotIn("packages",self.path.read_text())
+        with self.assertRaises(pm.ModelError): self.open(raw=b'{"future":{"active":true}}')
 
     def test_display_malformed_types_without_exceptions(self):
-        for rec in [{"type":[]},{"group":{}},{"builderSource":[]},{"source":{}},{"release":{"url":{}}},
+        for rec in [{"group":{}},{"builderSource":[]},{"source":{}},{"release":{"url":{}}},
                     {"role":False},{"archiveHash":False},{"type":"github","patches":{"1":["../x"]}}]:
             with self.subTest(rec=rec):
                 m=self.open({"packages":{"a":rec}})
@@ -260,53 +253,31 @@ class ProjectTests(unittest.TestCase):
         # A fresh checkout of the migrated project must remain strictly valid without Nix.
         import shutil
         shutil.copyfile(project/"flake.lock",self.root/"flake.lock")
-        canonical=(project/"versions/legacy-package-baseline.json").read_bytes()
+        canonical=(project/"settings/package-sources.json").read_bytes()
         current=self.open(raw=canonical)
         self.assertEqual(current.plan().errors,())
         self.assertFalse(current.plan().changes)
 
-    def test_legacy_flat_choices_migrate_with_complete_frozen_baseline(self):
-        from unittest.mock import patch
-        import project_model
-        trusted=self.root/"trusted-package"
-        (trusted/"resources").mkdir(parents=True)
-        (trusted/"resources/legacy-package-baseline.json").write_text(json.dumps(
-            {"formatVersion":1,"packages":{"existing":{"source":"stable","group":"x"}},"choices":{}}))
-        (self.root/"versions").mkdir()
-        (self.root/"versions/updates.json").write_bytes(b"{}")
-        (trusted/"resources/legacy-package-inputs.json").write_text(json.dumps(
-            {"versions/updates.json":hashlib.sha256(b"{}").hexdigest()}))
-        with patch.object(project_model,"ROOT",trusted):
-            m=self.open({"different":"unstable"})
-            self.assertFalse(m.save())
-            self.assertEqual(m.document["choices"],{"different":"unstable"})
-            m.add_package("vlc","stable","video")
-            self.assertTrue(m.save())
-            self.assertEqual(set(m.document["packages"]),{"existing","vlc"})
-            self.assertEqual(m.document["choices"],{"different":"unstable"})
+    def test_settings_draft_save_and_reopen(self):
+        m=self.open({"packages":{"a":{"source":"stable","group":"x","settings":{"ini":"before"}}}})
+        with self.assertRaises(pm.ModelError): m.set_settings("a",{"path":"/tmp/file"})
+        m.set_settings("a",{"ini":"after"})
+        copy=pm.ProjectModel.open(self.root)
+        copy.restore_draft(m.dump_draft())
+        copy.save()
+        self.assertEqual(json.loads(self.path.read_text())["applications"]["a"]["settings"],{"ini":"after"})
 
-
-    def test_legacy_customizations_never_silently_substituted(self):
-        from unittest.mock import patch
-        import project_model
-        trusted=self.root/"trusted-package"
-        (trusted/"resources").mkdir(parents=True)
-        (trusted/"resources/legacy-package-baseline.json").write_text(json.dumps(
-            {"formatVersion":1,"packages":{"existing":{"source":"stable","group":"x"}},"choices":{}}))
-        (trusted/"resources/legacy-package-inputs.json").write_text(json.dumps(
-            {"settings/custom.json":hashlib.sha256(b"old").hexdigest()}))
-        aux=self.root/"settings/custom.json"
-        aux.write_bytes(b"old")
-        with patch.object(project_model,"ROOT",trusted):
-            m=self.open({"different":"unstable"})
-            m.add_package("vlc","stable","video")
-            aux.write_bytes(b"new")
-            with self.assertRaises(pm.ModelError): m.save()
-            self.assertEqual(aux.read_bytes(),b"new")
-            self.assertNotIn("packages",self.path.read_text())
-            n=pm.ProjectModel.open(self.root)
-            self.assertTrue(n.plan().errors)
-            self.assertNotIn("existing",n.document.get("packages",{}))
+    def test_single_source_roundtrip(self):
+        path=Path(__file__).resolve().parents[1]/"settings/package-sources.json"
+        (self.root/"flake.lock").write_bytes((path.parents[1]/"flake.lock").read_bytes())
+        model=self.open(raw=path.read_bytes())
+        self.assertEqual(pm.pack(model.document),pm.decode(path.read_bytes()))
+        model.remove_package("flameshot")
+        model.save()
+        stored=json.loads(self.path.read_text())
+        self.assertNotIn("flameshot",stored["applications"])
+        self.assertNotIn("packages",stored)
+        self.assertEqual(stored["applications"]["labwc"],json.loads(path.read_text())["applications"]["labwc"])
 
     def test_full_typed_draft_and_unknown_nested_metadata(self):
         m=self.open()
@@ -431,58 +402,15 @@ class ProjectTests(unittest.TestCase):
         self.assertIn(b"vlc",self.path.read_bytes())
 
 
-    def test_reserved_names_are_valid_flat_choices_only_if_channel_strings(self):
-        from unittest.mock import patch
-        import project_model
-        import project_validation
-        trusted=self.root/"trusted-package"
-        (trusted/"resources").mkdir(parents=True)
-        (trusted/"resources/legacy-package-baseline.json").write_text(json.dumps(
-            {"formatVersion":1,"packages":{"existing":{"source":"stable","group":"x"}},"choices":{}}))
-        (self.root/"versions").mkdir()
-        (self.root/"versions/updates.json").write_bytes(b"{}")
-        (trusted/"resources/legacy-package-inputs.json").write_text(json.dumps(
-            {"versions/updates.json":hashlib.sha256(b"{}").hexdigest()}))
-        raw=b'{ "editor":"stable", "packages":"unstable", "choices":"stable" }'
-        with patch.object(project_model,"ROOT",trusted):
-            m=self.open(raw=raw)
-            self.assertTrue(project_validation.legacy(json.loads(raw)))
-            self.assertEqual(m.effective("editor")["source"],"stable")
-            self.assertEqual(m.effective("packages")["source"],"unstable")
-            self.assertEqual(m.plan().content,raw)
-            self.assertFalse(m.save())
-            m.promote_choice("editor","development")
-            self.assertTrue(m.save())
-            self.assertEqual(m.document["packages"]["editor"]["group"],"development")
-            self.assertEqual(m.document["choices"],{"packages":"unstable","choices":"stable"})
-            for doc in ({"packages":"invalid-source"},{"packages":[]},{"formatVersion":"stable"},
-                        {"packages":"stable","choices":{"editor":"stable"}}):
-                n=self.open(doc)
-                self.assertFalse(project_validation.legacy(doc))
-                self.assertTrue(n.plan().errors)
-                self.assertFalse(n.save())
-
-
-    def test_partial_structured_nix_projects_require_complete_explicit_migration(self):
-        # Nix expands an omitted packages section into the legacy graph.
-        # Treating such a document as an empty package list and saving an
-        # addition would instead discard the graph.
-        (self.root/"flake.nix").write_text("{}")
-        for raw in (b'{"choices":{"vlc":"stable"},"future":{"x":1}}',
-                    b'{"formatVersion":1,"future":1}',
-                    b'{"future":{"opaque":1}}'):
-            m=self.open(raw=raw)
-            self.assertTrue(m.plan().errors)
-            self.assertEqual(m.plan().content,raw)
-            self.assertFalse(m.save())
-            with self.assertRaises(pm.ModelError):m.add_package("mpv","stable","video")
+    def test_unsupported_formats_rejected_on_open_and_rebase(self):
+        for raw in (b'{"hello":"stable"}',b'{"formatVersion":1,"packages":{}}',
+                    b'{"formatVersion":2,"applications":{},"choices":{}}'):
+            with self.assertRaises(pm.ModelError): self.open(raw=raw)
+            m=self.open()
+            m.add_package("demo","stable","video")
+            self.path.write_bytes(raw)
+            with self.assertRaises(pm.ModelError): m.save()
             self.assertEqual(self.path.read_bytes(),raw)
-        m=self.open({"formatVersion":1,"packages":{}})
-        m.add_package("vlc","stable","video")
-        external=b'{"choices":{"mpv":"unstable"},"unknown":7}'
-        self.path.write_bytes(external)
-        with self.assertRaises(pm.ModelError):m.save()
-        self.assertEqual(self.path.read_bytes(),external)
 
     def test_installed_config_is_readonly_by_project_path_and_identity(self):
         from unittest.mock import patch

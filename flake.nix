@@ -1,5 +1,5 @@
 {
-  description = "Modular NixOS configuration for catalyst";
+  description = "Modular NixOS configuration for x86_64 hosts";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -12,42 +12,38 @@
   outputs = inputs@{ nixpkgs, ... }:
     let
       system = "x86_64-linux";
-      updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {};
+      updater = pkgs: pkgs.callPackage ./tools/mosaic-updater/package.nix {inherit (versions.updater) version;};
 
       versions = import ./versions;
       packagesBySource = import ./tools/mosaic-updater/packages.nix { inherit inputs system; };
       channels = packagesBySource.channels.aliases;
-      mkLocal = pkgs: builtins.mapAttrs (_: item: pkgs.callPackage (./. + ("/" + item.recipe)) {}) versions.local;
+      mkLocal = pkgs: builtins.mapAttrs (_: item: (import ./modules/applications/builders.nix { inherit pkgs; }) item) versions.local;
       sys = inputs.self.nixosConfigurations.nixos;
-      old = (builtins.fromJSON (builtins.readFile ./versions/legacy-package-baseline.json)).packages;
-      # Only previously integrated bindings have any reason to alter the system
-      # overlay. New user-facing aliases are resolved outside the package set.
-      hostPackages = nixpkgs.lib.filterAttrs (k: _: builtins.hasAttr k old) versions.packages;
-      choiceOnly = k: c: old ? ${k} && (c.type or "nixpkgs") == "nixpkgs" &&
-        (old.${k}.type or "nixpkgs") == "nixpkgs" && ((c.source or "stable") != old.${k}.source ||
-          (c.attribute or k) != (old.${k}.attribute or k));
-      hostBindings = builtins.mapAttrs (k: c: if choiceOnly k c then old.${k} else c) hostPackages;
+      # Plain aliases must not shadow dependencies inside nixpkgs.
+      hostBindings = nixpkgs.lib.filterAttrs (_: c: c.type != "nixpkgs") versions.packages;
       hostOverlay = import ./overlays/applications.nix {inherit inputs system; versions=versions // {packages=hostBindings;};};
       mkDeclared = pkgs: let
-        external = nixpkgs.lib.filterAttrs (k: c: !(old ? ${k}) || choiceOnly k c) versions.packages;
+        external = nixpkgs.lib.filterAttrs (k: c: !(hostBindings ? ${k})) versions.packages;
         extra = (import ./overlays/applications.nix {inherit inputs system; versions=versions // {packages=external;};}) {} pkgs;
       in builtins.mapAttrs (k: _: extra.${k} or pkgs.${k}) versions.packages;
 
       vShell = let
         s = versions.shell;
-        locked = (builtins.fromJSON (builtins.readFile ./flake.lock)).nodes.vibeshell;
-        same = s.repo == "${locked.locked.owner}/${locked.locked.repo}" && s.ref == locked.original.ref &&
-          s.rev == locked.locked.rev && s.narHash == locked.locked.narHash;
+        lock = builtins.fromJSON (builtins.readFile ./flake.lock);
+        node = lock.nodes.${lock.nodes.${lock.root}.inputs.vibeshell};
+        same = s.repo == "${node.locked.owner}/${node.locked.repo}" && s.ref == node.original.ref;
       in if same && builtins.elem s.package ["desktop-fast" "desktop"] then inputs.vibeshell.packages.${system}.${s.package}
          else throw "Manifest shell differs from the locked VibeShell input or names an unsupported package";
     in {
-      packages.${system} = let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; in {
+      packages.${system} = let pkgs = import nixpkgs { inherit system; config.allowUnfree = true; }; in nixpkgs.lib.optionalAttrs (versions.updater != null) {
         mosaic-updater = updater pkgs;
       } // (mkLocal pkgs);
-      checks.${system}.mosaic-updater-vm = let pkgs = import nixpkgs { inherit system; }; in
-        pkgs.callPackage ./tests/mosaic-updater-vm.nix { mosaicUpdater = updater pkgs; };
+      checks.${system} = nixpkgs.lib.optionalAttrs (versions.updater != null) {
+        mosaic-updater-vm = let pkgs = import nixpkgs { inherit system; }; in
+          pkgs.callPackage ./tests/mosaic-updater-vm.nix { mosaicUpdater = updater pkgs; };
+      };
       mosaicApplications = import ./versions/provenance.nix {
-        inherit system versions; bySource=packagesBySource; systemConfig=sys; localPackages=builtins.mapAttrs (k: _: inputs.self.packages.${system}.${k}) versions.local; declared=mkDeclared sys.pkgs; shellPackage=vShell;
+        inherit system versions; bySource=packagesBySource; systemConfig=sys; localPackages=builtins.mapAttrs (k: _: inputs.self.packages.${system}.${k}) versions.local; declared=mkDeclared sys.pkgs; shellPackage=vShell; shellRevision=inputs.vibeshell.rev;
       };
       mosaicPackageSearch = packagesBySource.search;
       nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
@@ -59,11 +55,8 @@
           ({ pkgs, ... }: {
             nixpkgs.overlays = [ hostOverlay ];
             _module.args.mosaicDeclared = mkDeclared pkgs;
-            environment.systemPackages = [
-              (updater pkgs)
-            ] ++ map (k: inputs.self.packages.${system}.${k}) (builtins.sort
-              (a: z: (versions.local.${a}.order or 0) < (versions.local.${z}.order or 0)) (builtins.attrNames versions.local))
-              ++ [ pkgs.python313Packages.huggingface-hub ];
+            environment.systemPackages = nixpkgs.lib.optional (versions.updater != null) (updater pkgs) ++ map (k: inputs.self.packages.${system}.${k}) (builtins.sort
+              (a: z: (versions.local.${a}.order or 0) < (versions.local.${z}.order or 0)) (builtins.attrNames versions.local));
             environment.etc."mosaic-updater/provenance.json".text =
               builtins.toJSON inputs.self.mosaicApplications;
             environment.etc."mosaic-updater/catalog.json".text =
@@ -89,7 +82,7 @@
           pins = builtins.listToAttrs (map (entry: {
             inherit (entry) name;
             value = { inherit (entry) title version; source = "upstream"; };
-          }) (versions.craft ++ nixpkgs.lib.optional (versions.idea != null) versions.idea));
+          }) (versions.appImages ++ nixpkgs.lib.optional (versions.editor != null) versions.editor));
           selections = builtins.mapAttrs (name: pkg: {
             title = name;
             version = pkg.version;
@@ -98,12 +91,13 @@
           localRows = builtins.mapAttrs (k: c: {title=c.title or k;version=inputs.self.packages.${system}.${k}.version or "";source=c.repo or "local";}) versions.local;
           specialRows = builtins.mapAttrs (k: c: {title=c.title or k;version=(mkDeclared pkgs).${k}.version or "";source="upstream";})
             (nixpkgs.lib.filterAttrs (_: c: c ? title && (c.type or "nixpkgs") != "nixpkgs") versions.packages);
-        in packageRows // configuredRows // pins // selections // localRows // specialRows // {
+        in packageRows // configuredRows // pins // selections // localRows // specialRows // nixpkgs.lib.optionalAttrs (versions.runtime != null) {
           "proton-wineland" = {
             title = "Proton Wineland";
-            version = (import ./versions/windows-runners.nix).wineland.version;
+            version = versions.runtime.version;
             source = "upstream";
           };
+        } // {
           "mosaic-shell-tools" = {
             title = "VibeShell";
             version = inputs.vibeshell.shortRev or inputs.vibeshell.rev or "local";

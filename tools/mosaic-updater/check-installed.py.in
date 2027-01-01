@@ -12,7 +12,7 @@ for name in ("app", "backend", "project_model", "project_storage", "project_vali
     assert Path(module.__file__).resolve().is_relative_to(app), name
 for source in app.rglob("*.py"):
     compile(source.read_bytes(), str(source), "exec")
-for name in ("package-sources.schema.json", "legacy-package-baseline.json", "legacy-package-inputs.json", "package-types.json", "transaction-inputs.json"):
+for name in ("package-sources.schema.json", "package-types.json", "transaction-inputs.json"):
     value = json.loads((app / "resources" / name).read_bytes())
     expected = list if name in {"package-types.json", "transaction-inputs.json"} else dict
     assert isinstance(value, expected) and value, name
@@ -54,8 +54,8 @@ with TemporaryDirectory() as work:
     (root/"settings").mkdir(parents=True)
     file=root/"settings/package-sources.json"
     oldhash="a"*64; newhash="b"*64
-    raw=('{"formatVersion":1,"packages":{},"editor":{"version":"1","sha256":"'
-         +oldhash+'","future":3.100000000000000000000000000000000000007}}').encode()
+    raw=('{"formatVersion":2,"applications":{"idea":{"type":"editor","version":"1","sha256":"'
+         +oldhash+'","future":3.100000000000000000000000000000000000007}}}').encode()
     file.write_bytes(raw)
     model=ProjectModel.open(root)
     before=model.document["editor"]

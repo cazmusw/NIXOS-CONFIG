@@ -1,6 +1,6 @@
 {pkgs, lib}:
 let
-  mkCraft = app@{ name, title, version, sha256, category, ... }:
+  makeImage = app@{ name, title, version, sha256, category, ... }:
     let
       package = pkgs.appimageTools.wrapType2 {
         pname = name;
@@ -22,4 +22,4 @@ let
     in
       { inherit package desktop; };
 
-in mkCraft
+in makeImage

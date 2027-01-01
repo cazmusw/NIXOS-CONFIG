@@ -1,47 +1,56 @@
 {
-  "formatVersion": 1,
-  "packages": {
+  "formatVersion": 2,
+  "applications": {
     "alacritty": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 0
     },
     "alsa-lib": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 48
     },
     "appimage-run": {
+      "type": "package",
       "source": "stable",
       "group": "compatibility",
       "order": 0
     },
     "autoconf": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 10
     },
     "automake": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 11
     },
     "ayugram-desktop": {
+      "type": "package",
       "source": "unstable",
       "group": "internet",
       "order": 1
     },
     "bison": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 14
     },
     "brightnessctl": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 7
     },
     "celluloid": {
+      "type": "package",
       "source": "stable",
       "group": "video",
       "order": 0,
@@ -86,10 +95,10 @@
       "desktopId": "io.github.celluloid_player.Celluloid.desktop"
     },
     "chatgpt": {
+      "type": "sourceOverride",
       "source": "nixpkgs-chatgpt",
       "group": "assistants",
       "order": 0,
-      "type": "sourceOverride",
       "release": {
         "src": {
           "hash": "sha256-yyNjmfhOfHH1UHvzxfG+vtXh0j5pyUH/0zaJmgBEQgE=",
@@ -105,37 +114,44 @@
       }
     },
     "clang": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 4
     },
     "cmake": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 5
     },
     "composer": {
+      "type": "package",
       "attribute": "phpPackages.composer",
       "source": "stable",
       "group": "development",
       "order": 39
     },
     "corefonts": {
+      "type": "package",
       "source": "stable",
       "role": "fonts",
       "order": 3
     },
     "curl": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 2
     },
     "dejavu_fonts": {
+      "type": "package",
       "source": "stable",
       "role": "fonts",
       "order": 0
     },
     "discord": {
+      "type": "package",
       "source": "stable",
       "group": "internet",
       "order": 2,
@@ -145,58 +161,256 @@
       "desktopId": "com.discord.libdiscord.desktop"
     },
     "dotnet-sdk_10": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 32
     },
     "easyeffects": {
+      "type": "package",
       "source": "stable",
       "group": "audio",
-      "order": 0
+      "order": 0,
+      "settings": {
+        "database": {
+          "compressorrc": {
+            "sie][Compressor#0": {
+              "attack": 10,
+              "makeup": 4,
+              "ratio": 2.5,
+              "release": 150,
+              "sidechainMode": 1,
+              "threshold": -22
+            }
+          },
+          "deepfilternetrc": {
+            "sie][DeepFilterNet#0": {
+              "attenuationLimit": 25,
+              "inputGain": 2,
+              "minProcessingThreshold": -15,
+              "postFilterBeta": 0
+            }
+          },
+          "easyeffectsrc": {
+            "EffectsPipelines": {
+              "processAllOutputs": false
+            },
+            "StreamInputs": {
+              "listenToMic": false,
+              "listenToMicIncludesOutputEffects": false,
+              "plugins": "deepfilternet#0,equalizer#0,compressor#0,limiter#0",
+              "visiblePage": "pluginsPage",
+              "visiblePlugin": "deepfilternet#0"
+            },
+            "StreamOutputs": {
+              "plugins": "",
+              "visiblePage": "pluginsPage"
+            },
+            "Window": {
+              "height": 1060,
+              "visiblePage": "inputPage",
+              "width": 1299
+            }
+          },
+          "equalizerrc": {
+            "sie][Equalizer#0": {
+              "numBands": 6
+            },
+            "sie][Equalizer#0#left": {
+              "band0Frequency": 75,
+              "band0Q": 0.71,
+              "band0Type": 2,
+              "band10Type": 0,
+              "band11Type": 0,
+              "band12Type": 0,
+              "band13Type": 0,
+              "band14Type": 0,
+              "band15Type": 0,
+              "band16Type": 0,
+              "band17Type": 0,
+              "band18Type": 0,
+              "band19Type": 0,
+              "band1Frequency": 250,
+              "band1Gain": -2.5,
+              "band1Q": 1,
+              "band20Type": 0,
+              "band21Type": 0,
+              "band22Type": 0,
+              "band23Type": 0,
+              "band24Type": 0,
+              "band25Type": 0,
+              "band26Type": 0,
+              "band27Type": 0,
+              "band28Type": 0,
+              "band29Type": 0,
+              "band2Frequency": 500,
+              "band2Gain": -1,
+              "band2Q": 1,
+              "band30Type": 0,
+              "band31Type": 0,
+              "band3Frequency": 1500,
+              "band3Q": 1,
+              "band4Frequency": 4500,
+              "band4Gain": -1.5,
+              "band4Q": 1.2,
+              "band5Frequency": 8000,
+              "band5Gain": -1,
+              "band5Q": 1,
+              "band6Type": 0,
+              "band7Type": 0,
+              "band8Type": 0,
+              "band9Type": 0
+            },
+            "sie][Equalizer#0#right": {
+              "band0Frequency": 75,
+              "band0Q": 0.71,
+              "band0Type": 2,
+              "band10Type": 0,
+              "band11Type": 0,
+              "band12Type": 0,
+              "band13Type": 0,
+              "band14Type": 0,
+              "band15Type": 0,
+              "band16Type": 0,
+              "band17Type": 0,
+              "band18Type": 0,
+              "band19Type": 0,
+              "band1Frequency": 250,
+              "band1Gain": -2.5,
+              "band1Q": 1,
+              "band20Type": 0,
+              "band21Type": 0,
+              "band22Type": 0,
+              "band23Type": 0,
+              "band24Type": 0,
+              "band25Type": 0,
+              "band26Type": 0,
+              "band27Type": 0,
+              "band28Type": 0,
+              "band29Type": 0,
+              "band2Frequency": 500,
+              "band2Gain": -1,
+              "band2Q": 1,
+              "band30Type": 0,
+              "band31Type": 0,
+              "band3Frequency": 1500,
+              "band3Q": 1,
+              "band4Frequency": 4500,
+              "band4Gain": -1.5,
+              "band4Q": 1.2,
+              "band5Frequency": 8000,
+              "band5Gain": -1,
+              "band5Q": 1,
+              "band6Type": 0,
+              "band7Type": 0,
+              "band8Type": 0,
+              "band9Type": 0
+            }
+          },
+          "filterrc": {
+            "sie][Filter#0": {
+              "bypass": true
+            }
+          },
+          "limiterrc": {
+            "sie][Limiter#0": {
+              "outputGain": -1,
+              "release": 20,
+              "threshold": -1
+            }
+          }
+        },
+        "arguments": [
+          "--service-mode",
+          "--hide-window"
+        ]
+      },
+      "userService": {
+        "description": "EasyEffects audio processing",
+        "stopArguments": [
+          "--quit"
+        ],
+        "requires": [
+          "pipewire.service",
+          "wireplumber.service"
+        ],
+        "partOf": [
+          "pipewire.service"
+        ]
+      }
     },
     "firefox": {
+      "type": "package",
       "source": "stable",
       "group": "internet",
       "order": 0,
-      "program": "firefox"
+      "program": "firefox",
+      "settings": {
+        "policies": {
+          "Handlers": {
+            "mimeTypes": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "action": "saveToDisk",
+                "ask": false
+              }
+            },
+            "extensions": {
+              "docx": {
+                "action": "saveToDisk",
+                "ask": false
+              }
+            }
+          }
+        }
+      },
+      "installViaProgram": true
     },
     "flameshot": {
+      "type": "package",
       "source": "stable",
       "group": "graphics",
-      "order": 1
+      "order": 1,
+      "settings": {
+        "ini": "[General]\nuseGrimAdapter=true\nshowDesktopNotification=false\ndisabledGrimWarning=true\ndisabledTrayIcon=true\nshowStartupLaunchMessage=false\nshowHelp=false\nuiColor=#7eb7e6\ncontrastUiColor=#1e1e2e\ndrawColor=#ff5555\n"
+      }
     },
     "flex": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 15
     },
     "flutter": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 2
     },
     "fuzzel": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 1
     },
     "gcc": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 17,
       "priority": 11
     },
     "gdb": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 19
     },
     "gdlauncher-carbon": {
+      "type": "appimageOverride",
       "expectedVersion": "2.0.40",
       "source": "stable",
       "group": "games",
       "order": 0,
-      "type": "appimage",
       "release": {
         "hash": "sha256-3XwB8zPOX83zxpPiRtLoKb+CBJF6ax7y3WfQyEXbAzY=",
         "url": "https://cdn-raw.gdl.gg/launcher/GDLauncher__2.0.40__linux__x64.AppImage",
@@ -205,86 +419,144 @@
       "attribute": "gdlauncher-carbon"
     },
     "gfortran": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 18,
       "priority": 12
     },
     "git": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
-      "order": 0
+      "order": 0,
+      "settings": {
+        "credentialHost": "https://github.com"
+      }
     },
     "glib": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 44
     },
     "glslang": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 25
     },
     "gnumake": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 8
     },
     "go": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 31
     },
     "gpu-screen-recorder-ui": {
+      "type": "package",
       "expectedVersion": "2.0.1",
       "source": "unstable",
       "group": "video",
-      "order": 1
+      "order": 1,
+      "settings": {
+        "firstRun": {
+          "main": {
+            "hotkeys_enable_option": "disable_hotkeys"
+          },
+          "screenshot": {
+            "record_area_option": "portal"
+          },
+          "record": {
+            "record_options": {
+              "record_area_option": "portal"
+            }
+          },
+          "replay": {
+            "record_options": {
+              "record_area_option": "portal"
+            }
+          },
+          "streaming": {
+            "record_options": {
+              "record_area_option": "portal"
+            }
+          }
+        }
+      },
+      "toggleLauncher": {
+        "name": "mosaic-overlay",
+        "controller": "gsr-ui-cli",
+        "executable": "gsr-ui",
+        "status": "status",
+        "toggle": "toggle-show",
+        "launch": "launch-show",
+        "configDir": "gpu-screen-recorder",
+        "configFile": "config_ui",
+        "desktop": "labwc",
+        "alias": "river"
+      }
     },
     "gradle": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 34
     },
     "grim": {
+      "type": "package",
       "source": "stable",
       "group": "graphics",
       "order": 0
     },
     "gtk4": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 45
     },
     "gtk4-layer-shell": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 46
     },
     "htop": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 4
     },
     "jdk": {
+      "type": "package",
       "source": "stable",
-      "program": "java"
+      "program": "java",
+      "environment": {
+        "JAVA_HOME": "lib/openjdk"
+      }
     },
     "jq": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 5
     },
     "kotlin": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 35
     },
     "labwc": {
+      "type": "github",
       "source": "unstable",
       "role": "compositor",
       "order": 0,
-      "type": "github",
       "attribute": "labwc",
       "repo": "labwc/labwc",
       "release": {
@@ -297,29 +569,37 @@
           "patches/labwc-auto-fullscreen.patch"
         ]
       },
-      "title": "Labwc"
+      "title": "Labwc",
+      "settings": {
+        "rcXml": "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><decoration>server</decoration></core>\n  <theme>\n    <titlebar><layout>icon:iconify,max,close</layout></titlebar>\n  </theme>\n  <focus><followMouse>no</followMouse></focus>\n  <windowSwitcher preview=\"no\" outlines=\"no\" order=\"focus\">\n    <osd show=\"yes\" style=\"thumbnail\" output=\"focused\" thumbnailLabelFormat=\"%T\" />\n  </windowSwitcher>\n  <keyboard>\n    <default />\n    <keybind key=\"A-Tab\"><action name=\"NextWindow\" /></keybind>\n    <keybind key=\"A-S-Tab\"><action name=\"PreviousWindow\" /></keybind>\n    <keybind key=\"A-z\"><action name=\"Execute\" command=\"mosaic-overlay\" /></keybind>\n    <keybind key=\"Print\"><action name=\"Execute\" command=\"uwsm app -- flameshot gui\" /></keybind>\n    <keybind key=\"W-t\"><action name=\"Execute\" command=\"uwsm app -- alacritty\" /></keybind>\n    <keybind key=\"W-d\"><action name=\"Execute\" command=\"shellctl launcher\" /></keybind>\n    <keybind key=\"C-S-Escape\"><action name=\"Execute\" command=\"uwsm app -- mosaic-task-manager\" /></keybind>\n    <keybind key=\"W-q\"><action name=\"Close\" /></keybind>\n    <keybind key=\"W-h\"><action name=\"Iconify\" /></keybind>\n    <keybind key=\"W-m\"><action name=\"ToggleMaximize\" /></keybind>\n    <keybind key=\"W-f\"><action name=\"ToggleFullscreen\" /></keybind>\n    <keybind key=\"W-A-l\"><action name=\"Execute\" command=\"swaylock -f\" /></keybind>\n    <keybind key=\"XF86AudioRaiseVolume\"><action name=\"Execute\" command=\"wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+\" /></keybind>\n    <keybind key=\"XF86AudioLowerVolume\"><action name=\"Execute\" command=\"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-\" /></keybind>\n    <keybind key=\"XF86AudioMute\"><action name=\"Execute\" command=\"wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\" /></keybind>\n    <keybind key=\"XF86MonBrightnessUp\"><action name=\"Execute\" command=\"brightnessctl set +5%\" /></keybind>\n    <keybind key=\"XF86MonBrightnessDown\"><action name=\"Execute\" command=\"brightnessctl set 5%-\" /></keybind>\n\n  </keyboard>\n  <mouse>\n    <default />\n    <context name=\"Title\">\n      <mousebind button=\"Left\" action=\"DoubleClick\">\n        <action name=\"ToggleMaximize\" />\n      </mousebind>\n    </context>\n    <context name=\"Frame\">\n      <mousebind button=\"W-Left\" action=\"Drag\"><action name=\"Move\" /></mousebind>\n      <mousebind button=\"W-Right\" action=\"Drag\"><action name=\"Resize\" /></mousebind>\n    </context>\n  </mouse>\n  <libinput>\n    <device category=\"non-touch\">\n      <accelProfile>flat</accelProfile>\n      <pointerSpeed>0.0</pointerSpeed>\n    </device>\n    <device category=\"touchpad\">\n      <naturalScroll>yes</naturalScroll>\n    </device>\n  </libinput>\n</labwc_config>\n",
+        "environment": "XKB_DEFAULT_LAYOUT=us,ru\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n",
+        "background": "#1e1e2e"
+      }
     },
     "libnotify": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 9
     },
     "libtool": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 12
     },
     "lldb": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 20
     },
     "lmstudio": {
+      "type": "binaryRecipe",
       "expectedVersion": "0.4.32-3",
       "source": "unstable",
       "group": "assistants",
       "order": 1,
-      "type": "binaryRecipe",
       "release": {
         "hash": "sha256-ljcWLzNsWe2NJCwe7ka80iaVucglQMTU7v056bF+BKU=",
         "url": "https://installers.lmstudio.ai/linux/x64/0.4.32-3/LM-Studio-0.4.32-3-x64.AppImage",
@@ -330,108 +610,128 @@
       "recipe": "pkgs/by-name/lm/lmstudio/linux.nix"
     },
     "lua": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 40
     },
     "luarocks": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 41
     },
     "m4": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 13
     },
     "maven": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 33
     },
     "meson": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 9
     },
     "nano": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 1
     },
     "nasm": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 16
     },
     "ninja": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 6
     },
     "nodejs": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 28
     },
     "noto-fonts": {
+      "type": "package",
       "source": "stable",
       "role": "fonts",
       "order": 1
     },
     "noto-fonts-color-emoji": {
+      "type": "package",
       "source": "stable",
       "role": "fonts",
       "order": 2
     },
     "patchelf": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 21
     },
     "pavucontrol": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 8
     },
     "pciutils": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 3
     },
     "perl": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 37
     },
     "php": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 38
     },
     "pkg-config": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 7
     },
     "pnpm": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 29
     },
     "polkit_gnome": {
+      "type": "package",
       "source": "stable"
     },
     "protobuf": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 22
     },
     "proton-ge-bin": {
+      "type": "tarball",
       "archiveHash": "7a5212a5ef8329daebd726afa45db6281f8e9d7d7b1f9da17db3020f8c22bff1",
       "expectedVersion": "GE-Proton11-20",
       "source": "stable",
-      "type": "tarball",
       "attribute": "proton-ge-bin",
       "urlTemplate": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/{version}/{toolName}.tar.gz",
       "toolNameTemplate": "{version}-x86_64",
@@ -442,22 +742,24 @@
       "title": "GE-Proton"
     },
     "python3": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 1
     },
     "ruby": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 36
     },
     "rust-rover": {
+      "type": "archive",
       "attribute": "jetbrains.rust-rover",
       "expectedVersion": "2026.3.3",
       "source": "stable",
       "group": "development",
       "order": 0,
-      "type": "archive",
       "release": {
         "buildNumber": "263.9005.96",
         "hash": "sha256-WNL3M5/N8V1aP+RkGTZKrfeBLpUae4gizKBHs278B5I=",
@@ -466,220 +768,369 @@
       }
     },
     "rustup": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 3
     },
     "samsung-unified-linux-driver": {
+      "type": "package",
       "source": "stable",
       "role": "printers",
       "order": 1
     },
     "shaderc": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 24
     },
     "shellcheck": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 43
     },
     "slurp": {
+      "type": "package",
       "source": "stable"
     },
     "splix": {
+      "type": "package",
       "source": "stable",
       "role": "printers",
       "order": 0
     },
     "steam": {
+      "type": "package",
       "source": "stable",
       "program": "steam"
     },
     "swaybg": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 4
     },
     "swayidle": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 3
     },
     "swaylock": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 2
     },
     "tuigreet": {
-      "source": "stable"
+      "type": "package",
+      "source": "stable",
+      "settings": {
+        "showTime": true
+      }
     },
     "typescript": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 30
     },
     "umu-launcher": {
+      "type": "package",
       "source": "stable",
       "group": "compatibility",
       "order": 1
     },
     "unzip": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 7
     },
     "uv": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 27
     },
     "uwsm": {
+      "type": "package",
       "source": "stable"
     },
     "vulkan-tools": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 26
     },
     "wayland": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 47
     },
     "wayland-scanner": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 23
     },
     "wl-clipboard": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 6
     },
     "xdg-desktop-portal-gtk": {
+      "type": "package",
       "source": "stable"
     },
     "xdg-desktop-portal-wlr": {
-      "source": "stable"
+      "type": "package",
+      "source": "stable",
+      "settings": {
+        "screencast": {
+          "max_fps": 60,
+          "chooser_type": "dmenu"
+        },
+        "portals": {
+          "default": [
+            "gtk"
+          ],
+          "org.freedesktop.impl.portal.ScreenCast": [
+            "wlr"
+          ],
+          "org.freedesktop.impl.portal.Screenshot": [
+            "wlr"
+          ],
+          "org.freedesktop.impl.portal.FileChooser": [
+            "gtk"
+          ]
+        }
+      }
     },
     "xdg-utils": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 10
     },
     "xpipe": {
+      "type": "fetchzip",
       "archiveHash": "sha256-bFMHM4FRh79w7qdxxxXm+fqns+wMHyh8V6seYlacSUU=",
       "expectedVersion": "25.4",
       "source": "stable",
       "group": "remote",
       "order": 0,
-      "type": "fetchzip",
       "attribute": "xpipe",
       "urlTemplate": "https://github.com/xpipe-io/xpipe/releases/download/{version}/xpipe-portable-linux-x86_64.tar.gz",
       "changelogTemplate": "https://github.com/xpipe-io/xpipe/releases/tag/{version}",
       "title": "XPipe"
     },
     "xwayland": {
+      "type": "package",
       "source": "stable",
       "group": "desktop",
       "order": 5
     },
     "zig": {
+      "type": "package",
       "source": "stable",
       "group": "development",
       "order": 42
     },
     "zip": {
+      "type": "package",
       "source": "stable",
       "group": "terminal",
       "order": 6
-    }
-  },
-  "choices": {},
-  "local": {
+    },
     "basalt": {
-      "recipe": "modules/applications/basalt.nix",
+      "type": "local",
       "order": 1,
       "title": "Basalt",
-      "repo": "jesdga95/basalt"
+      "repo": "jesdga95/basalt",
+      "release": {
+        "version": "0.11.0",
+        "hash": "sha256-OTJQ0MIOd+ZIZ/se3BG5cD1dMdTqEpNDtQAHBRWFT9w="
+      },
+      "builder": "binaryBundle",
+      "pname": "basalt",
+      "urlTemplate": "https://github.com/jesdga95/basalt/releases/download/v{version}/basalt-v{version}-linux-x64.tar.gz",
+      "files": [
+        "bin",
+        "data",
+        "serve",
+        "tools",
+        "docs",
+        "pyproject.toml",
+        "uv.lock",
+        "LICENSE",
+        "THIRD_PARTY_LICENSES"
+      ],
+      "python": "python313",
+      "pythonPackages": [
+        "numpy",
+        "jinja2",
+        "markupsafe",
+        "regex",
+        "pyyaml",
+        "tqdm",
+        "pillow",
+        "pypdf",
+        "psutil"
+      ],
+      "runtimeLibraries": [
+        "cudaPackages_13.libcublas",
+        "ffmpeg-headless"
+      ],
+      "gpu": true,
+      "checkModule": "serve.doctor",
+      "checkFunction": "environment_problems",
+      "versionPrefix": "v",
+      "description": "Basalt local LLM engine for NVIDIA Blackwell",
+      "homepage": "https://github.com/jesdga95/basalt",
+      "license": "mit"
     },
     "bb-ide": {
-      "recipe": "modules/applications/bb.nix",
-      "order": 0
-    }
-  },
-  "appImages": [
-    {
+      "type": "local",
+      "order": 0,
+      "release": {
+        "version": "0.52.0",
+        "hash": "sha256-CvXYAGek/2Z6WFiT3efPBKArYg7dcy4YbsSX15oGzIc="
+      },
+      "builder": "embeddedAppImage",
+      "pname": "bb",
+      "urlTemplate": "https://github.com/get-bb/bb/releases/download/desktop-v{version}/bb-{version}-x86_64.AppImage",
+      "iconSize": 1024
+    },
+    "deckcraft": {
+      "type": "appimage",
       "category": "Office",
-      "name": "deckcraft",
       "sha256": "eb68ab12287e12c6d2ff9b2a8cd928a944f62e318762f8cc74d79037a24cddd3",
       "title": "DeckCraft",
       "version": "0.21.0",
       "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
     },
-    {
+    "gridcraft": {
+      "type": "appimage",
       "category": "Office",
-      "name": "gridcraft",
       "sha256": "1dbbf8f11a7a3af6dff2b7d094107a26e2ff2a5014d5fb9a9553707c0f1d2235",
       "title": "GridCraft",
       "version": "0.20.0",
       "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
     },
-    {
+    "wordcraft": {
+      "type": "appimage",
       "category": "Office",
-      "name": "wordcraft",
       "sha256": "976e2aef6a73c3729927cb514b82968ff16f1710932f8f2ded6cc97d3277dd7b",
       "title": "WordCraft",
       "version": "0.22.0",
-      "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+      "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage",
+      "settings": {
+        "defaultMimeTypes": [
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/msword"
+        ]
+      }
     },
-    {
+    "photocraft": {
+      "type": "appimage",
       "category": "Graphics",
-      "name": "photocraft",
       "sha256": "997155e6c0eeec84b90011f5d2e409414d730b9e62dc17b203ffb18edcb899fa",
       "title": "PhotoCraft",
       "version": "0.24.6",
       "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
     },
-    {
+    "pdfcraft": {
+      "type": "appimage",
       "category": "Office",
-      "name": "pdfcraft",
       "sha256": "8d92fda7d2f6d0c61cb753f025454197a5f4b6d0fe90fa6ce887fd2a0a7a5459",
       "title": "PdfCraft",
       "version": "0.23.2",
       "urlTemplate": "https://github.com/storytold/{name}/releases/download/v{version}/{name}-{version}-linux-x86_64.AppImage"
+    },
+    "idea": {
+      "type": "editor",
+      "buildNumber": "263.9005.84",
+      "category": "Development",
+      "sha256": "c19461659dc07ec581cb4e43b8ad1849a4242bd90b574395187748cc1e879070",
+      "title": "IntelliJ IDEA Ultimate",
+      "version": "2026.3.2",
+      "mimeTypes": [
+        "text/plain",
+        "text/markdown",
+        "text/x-log",
+        "application/x-shellscript",
+        "text/x-python",
+        "text/x-python3",
+        "text/rust",
+        "text/x-java",
+        "text/x-kotlin",
+        "text/x-csrc",
+        "text/x-c++src",
+        "text/x-chdr",
+        "text/x-c++hdr",
+        "application/json",
+        "application/schema+json",
+        "application/toml",
+        "application/xml",
+        "application/yaml"
+      ],
+      "urlTemplate": "https://download.jetbrains.com/idea/ideaIU-{version}.tar.gz",
+      "settings": {
+        "startupWMClass": "jetbrains-idea"
+      },
+      "attribute": "jetbrains.idea"
+    },
+    "mosaic-shell-tools": {
+      "type": "shell",
+      "repo": "cazmusw/VibeShell",
+      "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
+      "package": "desktop-fast",
+      "settings": {
+        "dconf": {
+          "org/gnome/desktop/wm/preferences": {
+            "button-layout": ":minimize,maximize,close"
+          },
+          "org/gnome/desktop/interface": {
+            "color-scheme": "prefer-dark",
+            "gtk-theme": "Adwaita-dark"
+          }
+        },
+        "fileManager": "org.mosaic.Files.desktop",
+        "bluetoothPairing": true
+      }
+    },
+    "mosaic-updater": {
+      "type": "updater",
+      "version": "0.3.0",
+      "catalog": "/etc/mosaic-updater/catalog.json",
+      "provenance": "/etc/mosaic-updater/provenance.json"
+    },
+    "proton-wineland": {
+      "type": "runtime",
+      "version": "11.0-20261226",
+      "sha256": "07727158a06286d0475ffe0fe5ed72b2216eeaaa1d4f4fbbfd9e7fc9a44546de"
+    },
+    "huggingface-hub": {
+      "type": "package",
+      "attribute": "python313Packages.huggingface-hub",
+      "source": "stable",
+      "group": "development"
+    },
+    "wine-stable": {
+      "type": "package",
+      "source": "stable",
+      "attribute": "wineWow64Packages.stable"
+    },
+    "wine-staging": {
+      "type": "package",
+      "source": "stable",
+      "attribute": "wineWow64Packages.staging"
     }
-  ],
-  "editor": {
-    "buildNumber": "263.9005.84",
-    "category": "Development",
-    "name": "idea",
-    "sha256": "c19461659dc07ec581cb4e43b8ad1849a4242bd90b574395187748cc1e879070",
-    "title": "IntelliJ IDEA Ultimate",
-    "version": "2026.3.2",
-    "mimeTypes": [
-      "text/plain",
-      "text/markdown",
-      "text/x-log",
-      "application/x-shellscript",
-      "text/x-python",
-      "text/x-python3",
-      "text/rust",
-      "text/x-java",
-      "text/x-kotlin",
-      "text/x-csrc",
-      "text/x-c++src",
-      "text/x-chdr",
-      "text/x-c++hdr",
-      "application/json",
-      "application/schema+json",
-      "application/toml",
-      "application/xml",
-      "application/yaml"
-    ],
-    "urlTemplate": "https://download.jetbrains.com/idea/ideaIU-{version}.tar.gz"
   },
   "libraries": [
     "glib",
@@ -810,41 +1261,17 @@
       "requires": []
     },
     {
-      "path": "modules/applications/craft.nix",
-      "requires": []
-    },
-    {
-      "path": "modules/applications/idea.nix",
-      "requires": []
-    },
-    {
-      "path": "modules/applications/firefox.nix",
-      "requires": [
-        "firefox"
-      ]
-    },
-    {
       "path": "modules/applications/printing.nix",
       "requires": []
     },
     {
-      "path": "modules/applications/screenshots.nix",
-      "requires": [
-        "flameshot",
-        "gpu-screen-recorder-ui"
-      ]
-    },
-    {
-      "path": "modules/applications/proton.nix",
+      "path": "modules/compatibility/proton.nix",
       "requires": [
         "proton-ge-bin",
-        "umu-launcher"
-      ]
-    },
-    {
-      "path": "modules/applications/easyeffects.nix",
-      "requires": [
-        "easyeffects"
+        "umu-launcher",
+        "wine-stable",
+        "wine-staging",
+        "proton-wineland"
       ]
     }
   ],
@@ -886,16 +1313,5 @@
       "path": "modules/desktop/vibeshell.nix",
       "requires": []
     }
-  ],
-  "shell": {
-    "repo": "cazmusw/VibeShell",
-    "ref": "dot/vibeshell-architecture-20261221-115422-7911156828",
-    "rev": "d706d7cdf3654d27ad1b1840fb139bef1674a46d",
-    "narHash": "sha256-U7UqGvZ3UlzNKlZhMAVNIY4uAPO2LrHkYimP4rhgvsQ=",
-    "package": "desktop-fast"
-  },
-  "updater": {
-    "catalog": "/etc/mosaic-updater/catalog.json",
-    "provenance": "/etc/mosaic-updater/provenance.json"
-  }
+  ]
 }
