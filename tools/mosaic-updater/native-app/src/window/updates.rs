@@ -10,6 +10,19 @@ fn manifest_proposal(result: &Value) -> bool {
         .as_array()
         .is_some_and(|c| c.len() == 1 && c[0]["file"] == "settings/package-sources.json")
 }
+fn lock_proposal(result: &Value) -> Option<&Value> {
+    if result["status"] != "changed"
+        || !matches!(result["kind"].as_str(), Some("channel" | "shell"))
+    {
+        return None;
+    }
+    let changes = result["changes"].as_array()?;
+    let proposal = changes.first()?;
+    (changes.len() == 1
+        && proposal["file"] == "flake.lock"
+        && proposal["path"].as_array().is_some_and(Vec::is_empty))
+    .then_some(proposal)
+}
 impl Window {
     pub(super) fn updates_page(self: &Rc<Self>, d: &Data) {
         let Some(l) = &d.loaded else { return };
@@ -21,8 +34,11 @@ impl Window {
             .collect::<Vec<_>>();
         let mut rows = vec![];
         let mut review_only = vec![];
+        let mut check_only = vec![];
         for (k, v) in &results {
-            if !manifest_proposal(v) {
+            if lock_proposal(v).is_some() {
+                check_only.push(k.clone());
+            } else if !manifest_proposal(v) {
                 review_only.push(k.clone());
             }
             let display = |field: &str| v[field].as_str().map(model::safe).unwrap_or_default();
@@ -49,6 +65,7 @@ impl Window {
             .property("default-source", d.source.as_deref().unwrap_or("stable"))
             .property("result-rows", glib::StrV::from(rows))
             .property("review-only-keys", glib::StrV::from(review_only))
+            .property("private-check-keys", glib::StrV::from(check_only))
             .build();
         for (signal, kind) in [("check-channel", "channel"), ("check-release", "release")] {
             let live = self.live();
@@ -71,6 +88,10 @@ impl Window {
             if let(Some(w),Ok(i))=(live(),args[1].get::<u32>()){
                 if let Some((id,old))=results.get(i as usize){
                     if w.data.borrow().updates.get(id)!=Some(old){w.say(t("Сравнение устарело; проверьте снова.","This comparison is stale; check again."));return None}
+                    if let Some(proposal)=lock_proposal(old){
+                        if w.remote_cancel.borrow().is_some(){w.say(t("Дождитесь окончания проверки источника.","Wait for the current source check."));return None}
+                        w.review_preflight(Some(proposal.clone()));return None
+                    }
                     let changes=old["changes"].as_array();
                     let Some(change)=changes.filter(|v|v.len()==1).and_then(|v|v.first()).filter(|v|v["file"]=="settings/package-sources.json")else{
                         w.say(t("Изменения flake.lock показаны для сравнения. Эта сборка не применяет их к проекту.","The flake.lock changes are available for comparison. This build cannot apply them to the project."));return None
@@ -199,5 +220,25 @@ mod tests {
         assert!(!manifest_proposal(&json!({"changes":[l]})));
         assert!(!manifest_proposal(&json!({"changes":[m,l]})));
         assert!(!manifest_proposal(&json!({"changes":[]})));
+    }
+    #[test]
+    fn private_check_accepts_only_one_current_direct_lock_proposal() {
+        let lock = json!({"file":"flake.lock","path":[]});
+        let manifest = json!({"file":"settings/package-sources.json"});
+        assert_eq!(
+            lock_proposal(&json!({"status":"changed","kind":"channel","changes":[lock.clone()]})),
+            Some(&lock)
+        );
+        assert!(lock_proposal(
+            &json!({"status":"changed","kind":"shell","changes":[lock.clone()]})
+        )
+        .is_some());
+        for v in [
+            json!({"status":"error","kind":"channel","changes":[lock.clone()]}),
+            json!({"status":"changed","kind":"release","changes":[lock.clone()]}),
+            json!({"status":"changed","kind":"channel","changes":[lock,manifest]}),
+        ] {
+            assert!(lock_proposal(&v).is_none());
+        }
     }
 }

@@ -1246,7 +1246,8 @@ mod tests {
         let path = project.path().join("settings/package-sources.json");
         let raw = r#"{"formatVersion":2,"applications":{"fixture":{"type":"package","group":"Tools","source":"stable"}},"future":1.12345678901234567890123456789}"#;
         fs::write(&path, raw).unwrap();
-        fs::write(project.path().join("flake.lock"),r#"{"root":"root","nodes":{"root":{"inputs":{"nixpkgs":"s"}},"s":{"locked":{"repo":"nixpkgs","rev":"fixture"}}}}"#).unwrap();
+        let (fixture_lock, proposal) = super::preflight::tests::fixture_lock();
+        fs::write(project.path().join("flake.lock"), &fixture_lock).unwrap();
         let w = Window::new(
             &app,
             Catalogue {
@@ -1257,6 +1258,7 @@ mod tests {
                 verify_desktop: |_, _, _, _, _, _| Err("No launch in test fixture".into()),
                 recheck_desktop: |_| false,
                 check: |_, _, _| Err("Disabled in GUI fixture".into()),
+                check_prepared: super::preflight::tests::mock_check,
                 page,
                 card,
                 inventory: |_, _, _| Ok(serde_json::json!([])),
@@ -1418,6 +1420,53 @@ mod tests {
             action.unwrap().emit_clicked();
             spin(|| !w.project_busy.get());
         };
+        w.review_preflight(None);
+        activate_dialog("cancel-check");
+        assert!(w.data.borrow().loaded.as_ref().unwrap().checked.is_none());
+        assert_eq!(fs::read(&path).unwrap(), raw.as_bytes());
+        w.review_preflight(None);
+        activate_dialog("confirm-check");
+        {
+            let d = w.data.borrow();
+            let l = d.loaded.as_ref().unwrap();
+            let receipt = l
+                .checked
+                .as_ref()
+                .expect("checked dry-run GUI fixture")
+                .receipt()
+                .unwrap();
+            assert_ne!(receipt.manifest_before, receipt.manifest_after);
+            assert_eq!(receipt.lock_before, receipt.lock_after);
+        }
+        // Exercise the real NativeUpdates intent, not arbitrary transaction code.
+        // Backend is the explicitly injected no-Nix fixture; the Prepared snapshot is real.
+        w.data.borrow_mut().updates.insert(
+            "channel / stable".into(),
+            serde_json::json!({"kind":"channel","status":"changed","changes":[proposal]}),
+        );
+        w.navigate("updates");
+        let p = w
+            .body
+            .last_child()
+            .unwrap()
+            .downcast::<mosaic_updater_shell::NativeUpdates>()
+            .unwrap();
+        p.emit_by_name::<()>("stage-result", &[&0u32]);
+        activate_dialog("confirm-check");
+        {
+            let d = w.data.borrow();
+            let l = d.loaded.as_ref().unwrap();
+            let receipt = l.checked.as_ref().unwrap().receipt().unwrap();
+            assert!(receipt.pin.is_some());
+            assert_ne!(receipt.lock_before, receipt.lock_after);
+            assert_eq!(d.route, "changes");
+        }
+        assert!(w.dirty());
+        assert_eq!(fs::read(&path).unwrap(), raw.as_bytes());
+        assert_eq!(
+            fs::read(project.path().join("flake.lock")).unwrap(),
+            fixture_lock
+        );
         w.save_review();
         activate_dialog("cancel-file");
         assert_eq!(fs::read(&path).unwrap(), raw.as_bytes());

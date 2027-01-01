@@ -78,3 +78,134 @@ fn candidate_readmes_are_audit_only_and_their_changes_invalidate() {
         assert!(s.verify().is_err());
     }
 }
+#[test]
+fn candidate_materializes_only_the_two_reviewed_files_and_detects_stale_inodes() {
+    use mosaic_updater_storage::snapshot::Inputs;
+    let t = base();
+    let before_manifest = fs::read(t.path().join("settings/package-sources.json")).unwrap();
+    let before_lock = fs::read(t.path().join("flake.lock")).unwrap();
+    let original = Inputs {
+        manifest: &before_manifest,
+        lock: &before_lock,
+    };
+    let proposed = Inputs {
+        manifest: b"new manifest",
+        lock: b"new lock",
+    };
+    let s = Snapshot::capture_candidate(t.path(), &inputs(), original, proposed).unwrap();
+    assert_eq!(
+        fs::read(s.path().join("settings/package-sources.json")).unwrap(),
+        proposed.manifest
+    );
+    assert_eq!(
+        fs::read(s.path().join("flake.lock")).unwrap(),
+        proposed.lock
+    );
+    assert_eq!(
+        fs::read(t.path().join("settings/package-sources.json")).unwrap(),
+        before_manifest
+    );
+    assert_eq!(fs::read(t.path().join("flake.lock")).unwrap(), before_lock);
+    let (a, b) = s.fingerprints();
+    assert_ne!(a, b);
+    s.verify().unwrap();
+    let revision = s.source_revision();
+    let f = t.path().join("flake.lock");
+    let other = t.path().join("temporarily-old-lock");
+    fs::rename(&f, &other).unwrap();
+    fs::write(&f, &before_lock).unwrap();
+    fs::remove_file(other).unwrap();
+    // Exact bytes are not an excuse to reuse a previous lock revision.
+    assert!(s.verify().is_err());
+    let s = Snapshot::capture_candidate(t.path(), &inputs(), original, proposed).unwrap();
+    assert_ne!(s.source_revision(), revision);
+    fs::write(s.path().join("settings/package-sources.json"), b"mutation").unwrap();
+    assert!(s.verify().is_err());
+    assert!(Snapshot::capture_candidate(
+        t.path(),
+        &inputs(),
+        Inputs {
+            manifest: b"stale",
+            lock: &before_lock
+        },
+        proposed
+    )
+    .is_err());
+    assert_eq!(
+        fs::read(t.path().join("settings/package-sources.json")).unwrap(),
+        before_manifest
+    );
+    assert_eq!(fs::read(t.path().join("flake.lock")).unwrap(), before_lock);
+}
+#[test]
+fn newly_injected_stage_exclusions_are_not_source_exemptions() {
+    use std::os::unix::fs::symlink;
+    let t = base();
+    // Existing source-only exclusions are never copied. Their names are NOT
+    // exempt once introduced into the stage offered to Nix.
+    for name in [
+        ".git",
+        ".idea",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".direnv",
+        "docs",
+        "tests",
+    ] {
+        fs::create_dir_all(t.path().join(name)).unwrap();
+        fs::write(t.path().join(name).join("secret"), b"keep local").unwrap();
+    }
+    let s = Snapshot::capture(t.path(), &inputs()).unwrap();
+    for name in [
+        ".git",
+        ".idea",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".direnv",
+        "docs",
+        "tests",
+        "settings/.git",
+        "settings/__pycache__",
+    ] {
+        let p = s.path().join(name);
+        assert!(!p.exists());
+        fs::create_dir(&p).unwrap();
+        fs::write(p.join("injected"), b"must not export").unwrap();
+        assert!(s.verify().is_err(), "{name}");
+        fs::remove_dir_all(&p).unwrap();
+        s.verify().unwrap();
+    }
+    for name in ["result", "result-2"] {
+        let link = s.path().join(name);
+        symlink("/nix/store/00000000000000000000000000000000-system", &link).unwrap();
+        assert!(s.verify().is_err(), "{name}");
+        fs::remove_file(&link).unwrap();
+    }
+}
+#[test]
+fn successful_build_link_must_keep_exact_target_and_identity() {
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+    let t = base();
+    let s = Snapshot::capture(t.path(), &inputs()).unwrap();
+    let expected = Path::new("/nix/store/00000000000000000000000000000000-system");
+    let link = s.path().join("result");
+    assert!(s.record_result(expected).is_err());
+    symlink(expected, &link).unwrap();
+    let proof = s.record_result(expected).unwrap();
+    assert!(s.verify().is_err());
+    s.verify_result(&proof).unwrap();
+    symlink(expected, s.path().join("result-2")).unwrap();
+    assert!(s.verify_result(&proof).is_err());
+    fs::remove_file(s.path().join("result-2")).unwrap();
+    let before = s.path().join("displaced");
+    fs::rename(&link, &before).unwrap();
+    symlink(expected, &link).unwrap();
+    fs::remove_file(before).unwrap();
+    assert!(s.verify_result(&proof).is_err());
+    fs::remove_file(&link).unwrap();
+    symlink("/tmp/private", &link).unwrap();
+    assert!(s.record_result(expected).is_err());
+}

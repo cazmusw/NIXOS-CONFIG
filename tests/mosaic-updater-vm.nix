@@ -126,7 +126,7 @@ let
       HOME="$language_home" XDG_RUNTIME_DIR="$(mktemp -d)" \
         XDG_CONFIG_HOME="$language_home/config" XDG_DATA_HOME="$language_home/data" \
         XDG_STATE_HOME="$language_home/state" XDG_CACHE_HOME="$language_home/cache" \
-        LANGUAGE="$language" ${dbus}/bin/dbus-run-session -- ${xvfb-run}/bin/xvfb-run -n "$display" -s '-screen 0 3200x2000x24' ${pureWindow} "$language_project" || status=$?
+        LANGUAGE="$language" ${dbus}/bin/dbus-run-session --dbus-daemon=${dbus}/bin/dbus-daemon -- ${xvfb-run}/bin/xvfb-run -n "$display" -s '-screen 0 3200x2000x24' ${pureWindow} "$language_project" || status=$?
       snapshot_status=0; (cd "$language_project"; sha256sum --check "$report/before") || snapshot_status=$?
       printf 'standalone-language=%s exit=%s snapshot-exit=%s\n' "$language" "$status" "$snapshot_status"
       if test "$status" != 0 || test "$snapshot_status" != 0; then result=1; fi

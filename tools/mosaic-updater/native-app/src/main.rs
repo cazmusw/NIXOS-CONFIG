@@ -5,6 +5,9 @@ mod runtime_io;
 use gtk::{gio, prelude::*};
 use std::path::PathBuf;
 impl BuildPlan for runtime_io::Checked {
+    fn receipt(&self) -> Option<&mosaic_updater_application::project_preflight::CandidateReceipt> {
+        Some(self.receipt())
+    }
     fn derivation(&self) -> &str {
         self.derivation()
     }
@@ -69,6 +72,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
     let io = Catalogue {
+        check_prepared: |p, c| Ok(Box::new(runtime_io::Checked::check_prepared(p, c)?)),
         update: runtime_io::release::check,
         stage_release: runtime_io::release::stage_release,
         verify_desktop: runtime_io::verified_desktop,

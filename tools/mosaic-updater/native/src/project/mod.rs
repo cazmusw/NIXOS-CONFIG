@@ -1,5 +1,6 @@
 //! In-process, unprivileged format-2 document editor. No filesystem, system
 //! activation, recipe execution or mutable reference to the manifest escapes.
+pub mod lock_review;
 mod merge;
 mod queue;
 mod strict_json;
@@ -328,5 +329,27 @@ impl Project {
         validate(&v)?;
         queue::allowed_reverse(&self.base, &v, &self.channels)?;
         self.push(v)
+    }
+}
+impl Project {
+    /// Reconstruct the approved queue from its original pinned data context;
+    /// then validate the exact candidate under the proposed (or unchanged)
+    /// lock. Never confer file-writing rights on a valid check.
+    pub fn checked_candidate(
+        &self,
+        trusted_schema: &[u8],
+        private_root: &std::path::Path,
+        current_lock: &[u8],
+        candidate_lock: &[u8],
+    ) -> Result<Vec<u8>, String> {
+        verify_lock(current_lock)?;
+        verify_lock(candidate_lock)?;
+        let original = Project::parse(self.baseline())?.with_lock(current_lock)?;
+        queue::allowed_delta(original.document(), self.document(), &original.channels)?;
+        let candidate = self.content()?;
+        let mut proposed = Project::parse(&candidate)?.with_lock(candidate_lock)?;
+        proposed.base = original.doc;
+        validation::verified(&proposed, trusted_schema, private_root)?;
+        Ok(candidate)
     }
 }

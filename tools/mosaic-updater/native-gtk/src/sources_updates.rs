@@ -186,6 +186,8 @@ mod updates_imp {
         result_rows: RefCell<glib::StrV>,
         #[property(get, construct_only)]
         review_only_keys: RefCell<glib::StrV>,
+        #[property(get, construct_only)]
+        private_check_keys: RefCell<glib::StrV>,
     }
 
     #[glib::object_subclass]
@@ -332,10 +334,22 @@ fn populate_updates(page: &NativeUpdates) {
                 ));
                 continue;
             }
+            let private_check = page
+                .private_check_keys()
+                .iter()
+                .any(|id| id.as_str() == name);
             let id = index as u32;
             card.append(&button(
                 page,
-                tr(en, "В очередь", "Queue update"),
+                if private_check {
+                    tr(
+                        en,
+                        "Просмотреть и проверить в изолированной копии…",
+                        "Review and check in a private copy…",
+                    )
+                } else {
+                    tr(en, "В очередь", "Queue update")
+                },
                 move |owner| {
                     owner.emit_by_name::<()>("stage-result", &[&id]);
                 },
