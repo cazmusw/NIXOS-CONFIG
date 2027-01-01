@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import errno
+import native_storage
 import dataclasses
 import datetime
 import fcntl
@@ -88,6 +90,8 @@ def _open_dir(path):
     path = Path(path).absolute()
     if ".." in path.parts:
         _reject("Путь к проекту не должен содержать '..'.")
+    if native_storage.enabled():
+        return native_storage.open_directory(path)
     fd = os.open("/", _DFLAGS)
     try:
         for name in path.parts[1:]:
@@ -168,19 +172,34 @@ def _capture(root, dest=None, *, installed=False):
             elif stat.S_ISREG(s.st_mode):
                 if export and s.st_nlink!=1:
                     _reject("Жёсткая ссылка не является отдельным входом Nix: "+rel)
-                sha = hashlib.sha256()
                 with os.fdopen(os.open(name, _FFLAGS, dir_fd=fd),"rb") as src:
                     if _stamp(os.fstat(src.fileno())) != _stamp(s):
                         _reject("Файл изменился во время чтения.")
-                    sink = (dest / rel).open("xb") if dest is not None and export else None
+                    # A copy is private until it has been completely verified,
+                    # then the original source mode is restored inside the private tree.
+                    sink = os.fdopen(os.open(dest/rel,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_CLOEXEC,0o600),"wb") if dest is not None and export else None
                     try:
-                        while block := src.read(65536):
-                            consumed += len(block)
-                            if consumed > _MAX_BYTES:
-                                _reject("Снимок проекта превышает допустимый размер.")
-                            sha.update(block)
-                            if sink is not None:
-                                sink.write(block)
+                        if native_storage.enabled():
+                            try:
+                                count,hex_digest=native_storage.hash_copy(src.fileno(),sink.fileno() if sink is not None else None,
+                                                                          _MAX_BYTES-consumed)
+                            except OSError as exc:
+                                if exc.errno==errno.EFBIG:
+                                    _reject("Снимок проекта превышает допустимый размер.")
+                                if exc.errno==errno.ESTALE:
+                                    _reject("Файл изменился во время чтения.")
+                                raise
+                            consumed+=count
+                        else:
+                            sha=hashlib.sha256()
+                            while block := src.read(65536):
+                                consumed += len(block)
+                                if consumed > _MAX_BYTES:
+                                    _reject("Снимок проекта превышает допустимый размер.")
+                                sha.update(block)
+                                if sink is not None:
+                                    sink.write(block)
+                            hex_digest=sha.hexdigest()
                     finally:
                         if sink is not None:
                             sink.close()
@@ -188,7 +207,7 @@ def _capture(root, dest=None, *, installed=False):
                         _reject("Файл изменился во время чтения.")
                 if dest is not None and export:
                     (dest / rel).chmod(s.st_mode & 0o777)
-                result[rel] = _Entry(stat.S_IMODE(s.st_mode),sha.hexdigest())
+                result[rel] = _Entry(stat.S_IMODE(s.st_mode),hex_digest)
             else:
                 _reject("Снимок содержит ссылку или специальный файл. Применение запрещено.")
         if _stamp(os.fstat(fd)) != _stamp(before_dir):

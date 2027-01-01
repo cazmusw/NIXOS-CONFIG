@@ -77,7 +77,11 @@ in testers.runNixOSTest {
   testScript = ''
     machine.start()
     machine.wait_for_unit("multi-user.target")
-    machine.succeed("runuser -u mosaic -- ${smoke mosaicUpdater "stable"}", timeout=120)
-    machine.succeed("runuser -u mosaic -- ${smoke candidate "native"}", timeout=120)
+    # Run 53147122849: the prior one-test stable route took 89.71s (guest
+    # startup/CLI included). The expanded RU/EN windows add real interaction,
+    # recovery/cancel and settings/group intents; allow 180s per whole variant.
+    # This is not a readiness timeout: all existing in-probe deadlines remain.
+    machine.succeed("runuser -u mosaic -- ${smoke mosaicUpdater "stable"}", timeout=180)
+    machine.succeed("runuser -u mosaic -- ${smoke candidate "native"}", timeout=180)
   '';
 }

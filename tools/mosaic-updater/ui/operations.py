@@ -29,6 +29,10 @@ class Operations(Bundles):
 
     def page_changes(self):
         plan=self.model.plan()
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_operations import attach_changes
+            return attach_changes(self,plan)
         for err in plan.errors:group(self.content,tr("Ошибка проверки","Validation error"),err)
         for msg in plan.warnings:group(self.content,tr("Предупреждение","Warning"),msg)
         if not plan.changes and not self.extra:self.content.append(label(tr("Очередь пуста. Можно проверить текущий проект.","No pending edits. You can still check the current project.")))
@@ -100,22 +104,28 @@ class Operations(Bundles):
         except (ValueError,RuntimeError,OSError) as exc:self.say(str(exc),True)
         self.render()
 
-    def conflict_controls(self):
-        p=group(self.content,tr("Конфликт с диском","Conflicting edits on disk"),
+    def conflict_controls(self,parent=None):
+        p=group(self.content if parent is None else parent,tr("Конфликт с диском","Conflicting edits on disk"),
                 tr("Выберите значение для каждого поля. Согласование меняет только очередь.","Choose a value for each field. Resolving changes only the queue."))
+        fragment=self._frag
+        def current():
+            return parent is None or (not self.disposed and self.route=="changes" and self._frag is fragment
+                                      and parent.get_root() is self)
         for path in self.conflicts:
             p.append(label(" / ".join(path) or "/"))
             p.append(label(self.resolutions.get(path,"—")))
-            def choose(v,k=path):self.resolutions[k]=v;self.render()
+            def choose(v,k=path):
+                if current():self.resolutions[k]=v;self.render()
             p.append(actions(button(tr("Оставить моё","Keep mine"),lambda f=choose:f("mine")),
                              button(tr("Взять с диска","Use disk"),lambda f=choose:f("disk"))))
         def resolve():
+            if not current():return
             if len(self.resolutions)!=len(self.conflicts):
                 self.say(tr("Нужно выбрать каждое поле.","Choose a resolution for each field."));return
             def op():self.model.rebase(self.resolutions);self.conflicts=()
             self.mutate(op)
         p.append(actions(button(tr("Согласовать","Resolve"),resolve),
-                         button(tr("Отмена","Cancel"),self.dismiss_conflicts)))
+                         button(tr("Отмена","Cancel"),lambda:self.dismiss_conflicts() if current() else None)))
 
     def dismiss_conflicts(self):
         self.conflicts=();self.render()
@@ -160,6 +170,10 @@ class Operations(Bundles):
             self.say(tr("Снимок освобождён. Рабочая очередь сохранена.","Snapshot released. Your queue is intact."));self.render()
 
     def page_history(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_operations import attach_history
+            return attach_history(self)
         from project_transaction import history
         p=group(self.content,tr("Операции проекта","Project operations"),tr("Этапы перечислены отдельно. Сборка не означает активацию.","Stages are recorded separately. A build does not imply activation."))
         def done(items,p=p):
@@ -181,15 +195,22 @@ class Operations(Bundles):
         def show(review):
             if not review:self.say(tr("Нет сохранённой копии для восстановления.","No restorable project copy."));return
             self.render() # Remove any earlier preview and its confirmation button.
+            # Shared confirmation remains authoritative for both GTK implementations.
+            def confirm():
+                self.ask(tr("Восстановить package-sources.json?","Restore package-sources.json?"),
+                         tr("Файл проекта будет заменён показанной версией. Активное поколение не изменится.",
+                            "Replace only the project file with the version shown. The active generation will not change."),
+                         lambda:self.restore_revision(rev,review,ch))
+            import native_runtime
+            if native_runtime.SHELL_LIBRARY is not None:
+                from .native_operations import attach_recovery_preview
+                return attach_recovery_preview(self,review,confirm)
             card=group(self.content,tr("Предпросмотр: settings/package-sources.json","Preview: settings/package-sources.json"),
                        review.when+"\n"+tr("Сейчас: ","Current: ")+review.after_sha+"\n"+tr("Будет: ","Restored: ")+review.before_sha)
             # Diff is visible before a separate confirmation; no silent activation.
             card.append(label(review.diff or tr("Меняется только формат JSON.","Only JSON formatting differs."),"code",True))
             card.append(button(tr("Восстановить только этот файл…","Restore this file only…"),
-                               lambda:self.ask(tr("Восстановить package-sources.json?","Restore package-sources.json?"),
-                                               tr("Файл проекта будет заменён показанной версией. Активное поколение не изменится.",
-                                                  "Replace only the project file with the version shown. The active generation will not change."),
-                                               lambda:self.restore_revision(rev,review,ch))))
+                               confirm))
         self.work(lambda:rev.inspect(ch),show,where=origin)
 
     def restore_revision(self,rev,review,channels):

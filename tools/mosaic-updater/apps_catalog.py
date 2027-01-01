@@ -96,6 +96,18 @@ def project_input(root, name):
     path=Path(root).absolute()/name
     if ".." in path.parts:
         raise ValueError("Неканонический путь проекта.")
+    import native_storage
+    if native_storage.enabled():
+        # Share the installed descriptor-bound, bounded reader with ProjectModel.
+        # The exact named allowlist above still defines all accessible inputs.
+        from project_storage import read_at
+        # Preserve FileNotFoundError for an optional missing input; Catalog's
+        # identity distinguishes absence from permission/race/native failures.
+        parent=native_storage.open_directory(path.parent)
+        try:
+            return read_at(parent,path.name)[0]
+        finally:
+            os.close(parent)
     flags=os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC
     fd=os.open("/",flags|os.O_DIRECTORY)
     try:

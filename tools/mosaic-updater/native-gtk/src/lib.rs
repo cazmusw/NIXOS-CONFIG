@@ -3,6 +3,13 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
+mod catalog_inventory;
+mod changes_history;
+mod groups;
+mod overview;
+mod settings;
+mod sources_updates;
+
 struct Route {
     key: &'static str,
     ru: &'static str,
@@ -215,7 +222,19 @@ pub extern "C" fn mosaic_updater_register_shell_v1() -> i32 {
         if gtk::init().is_err() {
             return 0;
         }
+        changes_history::Changes::static_type();
+        changes_history::History::static_type();
+        changes_history::Events::static_type();
+        changes_history::RecoveryPreview::static_type();
+        groups::Groups::static_type();
         Shell::static_type();
+        overview::Overview::static_type();
+        settings::NativeSettings::static_type();
+        sources_updates::NativeSources::static_type();
+        sources_updates::NativeUpdates::static_type();
+        catalog_inventory::Catalog::static_type();
+        catalog_inventory::CatalogResults::static_type();
+        catalog_inventory::Inventory::static_type();
         1
     })
     .unwrap_or(0)

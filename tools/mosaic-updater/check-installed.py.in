@@ -21,6 +21,7 @@ assert any((app / "ui").rglob("*.py")), "missing UI modules"
 # A broken/missing native path in the installed package must not silently use Python.
 import native_runtime
 assert native_runtime.ENGINE and Path(native_runtime.ENGINE).is_absolute()
+assert native_runtime.STORAGE_LIBRARY and Path(native_runtime.STORAGE_LIBRARY).is_file()
 assert native_runtime.evaluate("release_status",current="1.9",latest="1.10") == "update"
 assert native_runtime.evaluate("rank",prefix="",term="vlc",offset=0,limit=1,
                                names=[["xvlc","vlc"]]) == {"attributes":["vlc"],"next_offset":1}

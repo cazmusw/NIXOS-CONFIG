@@ -8,6 +8,7 @@ import subprocess
 
 ENGINE = None  # substituted with the immutable executable by package.nix
 SHELL_LIBRARY = None  # substituted with the immutable GTK module by package.nix
+STORAGE_LIBRARY = None  # substituted with the immutable descriptor library by package.nix
 LIMIT = 32 * 1024 * 1024
 
 def evaluate(operation, /, **fields):

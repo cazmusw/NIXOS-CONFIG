@@ -2,12 +2,16 @@
 import json
 from pathlib import Path
 from gi.repository import Gio, GLib, Gtk
-from .presentation import DEBOUNCE_MS, PAGE_SIZE, STATES, catalogue_records, lock_inputs, pretty, records, status_key
+from .presentation import DEBOUNCE_MS, PAGE_SIZE, lock_inputs, pretty, records
 from .widgets import actions, box, button, clear, combo, disclosure, entry, group, label, name, theme, tr
 
 
 class Pages:
     def page_overview(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_shell import attach_overview
+            return attach_overview(self)
         group(self.content,tr("Рабочая копия","Project folder"),str(self.directory))
         gen=Path("/run/current-system")
         group(self.content,tr("Активное поколение","Active generation"),
@@ -29,14 +33,17 @@ class Pages:
         self.draft_store.clear();self.saved_draft=None;self.render()
 
     def page_catalog(self):
+        import native_runtime
+        from .native_catalog import catalog_groups
+        ids,captions=catalog_groups(self.model.document)
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_catalog import attach_catalog
+            return attach_catalog(self,ids,captions)
         self.search_entry=name(Gtk.Entry(text=self.search_text,placeholder_text=tr("Найти приложение или pkgs.атрибут","Search for an application or pkgs.attribute")),tr("Поиск по закреплённым источникам","Search pinned sources"))
         self.content.append(self.search_entry)
         self.search_entry.connect("changed",self.search_changed)
         self.search_entry.connect("activate",lambda *_:self.submit_search())
         self.catalog_results=box(6)
-        packages=self.model.document.get("packages",{})
-        group_names=sorted({v["group"] for v in packages.values() if isinstance(v,dict) and isinstance(v.get("group"),str)}) if isinstance(packages,dict) else []
-        ids=[None,"",*group_names]; captions=[tr("Все группы","All groups"),tr("Без группы","Ungrouped"),*group_names]
         selector=name(Gtk.DropDown.new_from_strings(captions),tr("Группа результатов","Result group"))
         selector.set_selected(ids.index(self.group_filter) if self.group_filter in ids else 0)
         def selected(control,*_):
@@ -70,53 +77,43 @@ class Pages:
         self.work(lambda:cat.page(ticket,offset,PAGE_SIZE),done,fail)
 
     def display_results(self):
+        import native_runtime
+        from .native_catalog import catalog_snapshot, catalog_is_attached, display_native_catalog
+        if native_runtime.SHELL_LIBRARY is not None and not catalog_is_attached(self):return
+        doc=self.model.document if self.model and self.search_text.strip() else {}
+        saved=self.model.baseline_document if self.model and self.search_text.strip() else {}
+        rows,tail=catalog_snapshot(self.search_text,self.rows,doc,saved,self.group_filter,self.fetching,self.offset,self.queried)
+        if native_runtime.SHELL_LIBRARY is not None:return display_native_catalog(self,rows,tail)
         pane=self.catalog_results;clear(pane)
-        if not self.search_text.strip():
-            pane.append(label(tr("Ищите по имени, например vlc. Допустимы вложенные атрибуты.","Search by package name, for example vlc. Nested attributes are supported."),"caption"));return
-        doc=self.model.document; saved=self.model.baseline_document
-        count=0
-        for r in self.rows:
-            key=r["attribute"]; refs=catalogue_records(doc,key); base=catalogue_records(saved,key)
-            groups={doc.get("packages",{}).get(k,{}).get("group") for s,k in refs if s=="packages"}
-            if self.group_filter=="" and any(groups):continue
-            if self.group_filter and self.group_filter not in groups:continue
-            count+=1
-            versions="   ·   ".join(f"{s}: {v or '—'}" for s,v in r["versions"].items())
-            state=tr("В проекте","In project") if base else tr("Доступно","Available")
-            if refs!=base:state=tr("В очереди","Queued")
-            tags=[state]+sorted(x for x in groups if isinstance(x,str))
-            row=group(pane,key,versions+"\n"+"   ·   ".join(tags))
+        for key,body in rows:
+            row=group(pane,key,body)
             row.append(button(tr("Открыть карточку","Open details")+" · "+key,lambda k=key:self.show_detail("catalog",k)))
-        if self.fetching:pane.append(label(tr("Идёт поиск…","Searching…")))
-        elif self.offset is not None:pane.append(button(tr("Показать ещё","Show more"),lambda:self.fetch_page(self.offset)))
-        elif self.queried and not count:pane.append(label(tr("Ничего не найдено.","No results.")))
+        if tail=="hint":pane.append(label(tr("Ищите по имени, например vlc. Допустимы вложенные атрибуты.","Search by package name, for example vlc. Nested attributes are supported."),"caption"))
+        elif tail=="searching":pane.append(label(tr("Идёт поиск…","Searching…")))
+        elif tail=="more":pane.append(button(tr("Показать ещё","Show more"),lambda:self.fetch_page(self.offset)))
+        elif tail=="no-results":pane.append(label(tr("Ничего не найдено.","No results.")))
 
     def page_mine(self):
+        import native_runtime
+        from .native_catalog import mine_snapshot
+        rows,self.mine_page,total=mine_snapshot(self.model.document,self.model.baseline_document,self.inv,self.mine_page)
+        start=self.mine_page*PAGE_SIZE
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_catalog import attach_inventory
+            return attach_inventory(self,rows,start,total)
         self.content.append(button(tr("Сверить с активным поколением","Compare with active generation"),self.read_inventory))
-        data=self.model.document; baseline=self.model.baseline_document
-        base={(s,k):v for s,k,v in records(baseline)}; curr={(s,k):v for s,k,v in records(data)}
-        inv={(r["section"],r["key"]):r for r in self.inv}
-        entries=sorted(base.keys()|curr.keys()|inv.keys())
-        if not entries:self.content.append(label(tr("Нет записей. Найдите приложение в каталоге.","No entries. Find an application in the catalogue.")))
+        if not total:self.content.append(label(tr("Нет записей. Найдите приложение в каталоге.","No entries. Find an application in the catalogue.")))
         if self.advanced:
             from .recipe_editor import recipe_editor
             recipe_editor(self,self.content)
-        start=max(0,min(self.mine_page,max(0,(len(entries)-1)//PAGE_SIZE))*PAGE_SIZE)
-        self.mine_page=start//PAGE_SIZE
-        if entries:self.content.append(label(tr("Записи: ","Records: ")+f"{start+1}–{min(start+PAGE_SIZE,len(entries))} / {len(entries)}","caption"))
-        for s,k in entries[start:start+PAGE_SIZE]:
-            r=inv.get((s,k),{}); a=curr.get((s,k),base.get((s,k),{}))
-            source=(a.get("source") if isinstance(a,dict) else None) or r.get("source") or "—"
-            st=status_key((s,k) in base,(s,k) in curr,r.get("active"),
-                          "external" if s in ("external","user-profile") else r.get("provenance"),r.get("version"),r.get("configured_version"),base.get((s,k))!=curr.get((s,k)))
-            if r.get("source_changed") and st=="installed":st="different"
-            row=group(self.content,k,f"{s}   ·   {source}   ·   {tr(*STATES[st])}")
+        if total:self.content.append(label(tr("Записи: ","Records: ")+f"{start+1}–{min(start+PAGE_SIZE,total)} / {total}","caption"))
+        for s,k,body in rows:
+            row=group(self.content,k,body)
             row.append(button(tr("Открыть","Details")+" · "+k,lambda s=s,k=k:self.show_detail(s,k)))
-
-        if len(entries)>PAGE_SIZE:
+        if total>PAGE_SIZE:
             prev=button(tr("Назад · страница","Previous page"),lambda:self.mine_move(-1))
             nxt=button(tr("Дальше · страница","Next page"),lambda:self.mine_move(1))
-            prev.set_sensitive(start>0);nxt.set_sensitive(start+PAGE_SIZE<len(entries))
+            prev.set_sensitive(start>0);nxt.set_sensitive(start+PAGE_SIZE<total)
             self.content.append(actions(prev,nxt))
 
     def mine_move(self,n):self.mine_page+=n;self.render();self.scroll.get_vadjustment().set_value(0)
@@ -135,6 +132,10 @@ class Pages:
         self.work(lambda:inventory(src,base,draft,desktop_records()),done)
 
     def page_sources(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_updates import attach_sources
+            return attach_sources(self)
         for key,node in lock_inputs(self.lock).items():
             card=group(self.content,key,node.get("rev") or tr("Ревизия неизвестна","Unknown revision"))
             disclosure(card,tr("Закрепление flake.lock","Lock details"),pretty(node))
@@ -143,6 +144,10 @@ class Pages:
                 self.content.append(button(k+" · "+s,lambda s=s,k=k:self.show_detail(s,k)))
 
     def page_groups(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_groups import attach_groups
+            return attach_groups(self)
         groups={};roles={}
         for k,r in self.model.document.get("packages",{}).items():
             if isinstance(r,dict):
@@ -160,6 +165,10 @@ class Pages:
         if not groups and not roles:self.content.append(label(tr("Группы и роли не заданы.","No groups or roles declared.")))
 
     def page_updates(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_updates import attach_updates
+            return attach_updates(self)
         self.content.append(label(tr("Проверки сравнивают источники во временной копии. Ничего не записывается автоматически.","Checks compare source revisions in a temporary copy. Nothing is written automatically."),"caption"))
         p=group(self.content,tr("Каналы nixpkgs","nixpkgs channels")); channel=combo(p,tr("Вход flake","Flake input"),self.source_options,self.default_source)
         p.append(button(tr("Сравнить канал","Compare channel"),lambda:self.update_check("channel",channel())))
@@ -188,6 +197,10 @@ class Pages:
         self.work(lambda:src.check_shell() if kind=="shell" else (src.check_channel(key) if kind=="channel" else src.check_release(key)),done)
 
     def page_settings(self):
+        import native_runtime
+        if native_runtime.SHELL_LIBRARY is not None:
+            from .native_settings import attach_settings
+            return attach_settings(self)
         p=group(self.content,tr("Рабочая копия","Working copy"))
         path=entry(p,tr("Папка проекта","Project folder"),str(self.directory))
         p.append(actions(button(tr("Открыть","Open"),lambda:self.open_project(path.get_text())),button(tr("Выбрать папку…","Choose folder…"),self.choose_directory)))

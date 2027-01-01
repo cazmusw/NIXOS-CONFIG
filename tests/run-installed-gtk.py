@@ -17,8 +17,12 @@ if variant not in ("native", "stable") or not native_runtime.ENGINE:
     raise SystemExit("VM did not load the installed Rust engine")
 if bool(native_runtime.SHELL_LIBRARY) != (variant == "native"):
     raise SystemExit("VM did not exercise the requested GUI variant")
-for name in ("ui", "ui.window", "native_runtime", "project_model", "apps_catalog") + (
-        ("ui.native_shell",) if variant == "native" else ()):
+import native_storage
+if (not native_runtime.STORAGE_LIBRARY or native_storage._loaded is None
+        or native_storage._loaded[0]!=native_runtime.STORAGE_LIBRARY):
+    raise SystemExit("VM did not exercise the installed descriptor-bound Rust storage")
+for name in ("ui", "ui.window", "native_runtime", "native_storage", "project_storage", "project_model", "apps_catalog") + (
+        ("ui.native_shell","ui.native_groups","ui.native_settings","ui.native_operations","ui.native_updates","ui.native_catalog") if variant == "native" else ()):
     mod = sys.modules.get(name)
     if not mod or not Path(mod.__file__).resolve().is_relative_to(app):
         raise SystemExit(f"VM probe did not exercise packaged {name}")

@@ -133,3 +133,54 @@ class CatalogPresentation(unittest.TestCase):
         self.assertEqual(catalogue_records(doc,"group.actual"),[("packages","editor-a"),("packages","editor-b")])
         self.assertEqual(catalogue_records(doc,"solo"),[("choices","solo")])
         self.assertEqual(catalogue_records(doc,"A"),[])
+
+class NativeCatalogueSnapshots(unittest.TestCase):
+    def test_catalogue_keeps_order_alias_group_states_and_tail_priority(self):
+        import os
+        from unittest.mock import patch
+        from ui.native_catalog import catalog_groups, catalog_snapshot
+        draft={"packages":{"a":{"attribute":"nested.app","group":"Видео"},"b":{"attribute":"nested.app","group":"Audio"},"c":{"attribute":"plain","group":""}}}
+        baseline={"packages":{"a":{"attribute":"nested.app","group":"Видео"}}}
+        rows=[{"attribute":"plain","versions":{"unstable":None,"stable":"1,2"}},
+              {"attribute":"nested.app","versions":{"stable":"2.0"}},
+              {"attribute":"free","versions":{}}]
+        with patch.dict(os.environ,{"LANGUAGE":"en"}):
+            self.assertEqual(catalog_groups(draft),( [None,"","","Audio","Видео"], ["All groups","Ungrouped","","Audio","Видео"]))
+            expected=[("plain","unstable: —   ·   stable: 1,2\nQueued   ·   "),("nested.app","stable: 2.0\nQueued   ·   Audio   ·   Видео"),("free","\nAvailable")]
+            self.assertEqual(catalog_snapshot("x",rows,draft,baseline,None,False,24,True),(expected,"more"))
+            self.assertEqual(catalog_snapshot("x",rows,draft,baseline,"Видео",True,24,True),([expected[1]],"searching"))
+            self.assertEqual(catalog_snapshot("x",rows,draft,baseline,"",False,None,True),([expected[0],expected[2]],"none"))
+            self.assertEqual(catalog_snapshot("x",rows,draft,baseline,"missing",False,None,True),([],"no-results"))
+            self.assertEqual(catalog_snapshot("  ",rows,draft,baseline,None,True,24,True),([],"hint"))
+        with patch.dict(os.environ,{"LANGUAGE":"ru"}):
+            self.assertEqual(catalog_snapshot("x",rows,draft,baseline,"Видео",False,None,True),([("nested.app","stable: 2.0\nВ очереди   ·   Audio   ·   Видео")],"none"))
+
+    def test_inventory_preserves_real_states_sorting_and_clamped_pages(self):
+        import os
+        from unittest.mock import patch
+        from ui.native_catalog import mine_snapshot
+        baseline={"packages":{f"p{i:02}":{"source":"stable"} for i in range(25)}}
+        draft={"packages":{k:dict(v) for k,v in baseline["packages"].items() if k!="p00"}}
+        draft["packages"]["p01"]["source"]="unstable"
+        inventory=[{"section":"external","key":"desktop","active":True,"source":"外部"},
+                   {"section":"packages","key":"p00","active":True,"version":"1","configured_version":"1"},
+                   {"section":"packages","key":"p02","active":True,"version":"2","configured_version":"2","source_changed":True}]
+        with patch.dict(os.environ,{"LANGUAGE":"en"}):
+            rows,page,total=mine_snapshot(draft,baseline,inventory,-9)
+            self.assertEqual((page,total,len(rows)),(0,26,24))
+            self.assertEqual(rows[:4],[
+                ("external","desktop","external   ·   外部   ·   External"),
+                ("packages","p00","packages   ·   stable   ·   Queued: remove"),
+                ("packages","p01","packages   ·   unstable   ·   Queued: edit"),
+                ("packages","p02","packages   ·   stable   ·   Versions differ")])
+            rows,page,total=mine_snapshot(draft,baseline,inventory,90)
+            self.assertEqual((page,total), (1,26))
+            self.assertEqual([r[1] for r in rows],["p23","p24"])
+            self.assertEqual(mine_snapshot({}, {}, [], 5), ([],0,0))
+
+    def test_native_row_text_refuses_truncation_or_surrogate(self):
+        from ui.native_catalog import native_text
+        self.assertEqual(native_text("A · Б,\n"), "A · Б,\n")
+        for bad in ("invalid\x00tail", "invalid\ud800"):
+            with self.assertRaises(ValueError):
+                native_text(bad)

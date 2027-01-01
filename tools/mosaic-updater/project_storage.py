@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import secrets
 import stat
+import native_storage
 
 
 class ModelError(ValueError):
@@ -102,11 +103,14 @@ def directory_path(path):
         raise ModelError("Нужен абсолютный путь к рабочей копии без переходов ..")
     fd=None
     try:
-        fd=os.open("/", DIR)
-        for part in parts[1:]:
-            next_fd=os.open(part, DIR, dir_fd=fd)
-            os.close(fd)
-            fd=next_fd
+        if native_storage.enabled():
+            fd=native_storage.open_directory(Path(path).absolute())
+        else:
+            fd=os.open("/", DIR)
+            for part in parts[1:]:
+                next_fd=os.open(part, DIR, dir_fd=fd)
+                os.close(fd)
+                fd=next_fd
         yield fd
     except OSError as exc:
         raise ModelError(f"Рабочая копия недоступна: {exc.strerror}") from exc
@@ -136,7 +140,15 @@ def read_at(fd, name=FILE):
         st = os.fstat(f)
         if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_BYTES:
             raise ModelError("Нужен обычный файл JSON допустимого размера")
-        raw = stream.read(MAX_BYTES+1)
+        if native_storage.enabled():
+            try:
+                raw=native_storage.read_regular(f,st.st_size,MAX_BYTES)
+            except OSError as exc:
+                if exc.errno in (errno.ESTALE,errno.EFBIG):
+                    raise ConflictError([()], "Файл изменился во время чтения") from exc
+                raise
+        else:
+            raw=stream.read(MAX_BYTES+1)
         if len(raw) > MAX_BYTES or stat_signature(st) != stat_signature(os.fstat(f)):
             raise ConflictError([()], "Файл изменился во время чтения")
         return raw, st
@@ -165,24 +177,39 @@ def replace_at(fd, expected, content):
     if initially.st_nlink != 1 or initially.st_uid != os.geteuid():
         raise ModelError("Файл принадлежит другому пользователю или имеет другие жёсткие ссылки")
     name = ".mosaic-save-" + secrets.token_hex(12)
-    out = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC,
+    native=native_storage.enabled()
+    out = os.open(name, os.O_CREAT | os.O_EXCL | (os.O_RDWR if native else os.O_WRONLY) | os.O_CLOEXEC,
                   0o600, dir_fd=fd)
     cleanup = True
     try:
         with os.fdopen(out, "wb") as stream:
-            stream.write(content)
-            stream.flush()
-            if os.fstat(out).st_gid != initially.st_gid:
-                os.fchown(out, -1, initially.st_gid)
-            os.fchmod(out, stat.S_IMODE(initially.st_mode))
-            old_fd = os.open(FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
-            try:
-                for attr in os.listxattr(old_fd):
-                    val = os.getxattr(old_fd, attr)
-                    os.setxattr(out, attr, val)
-            finally:
-                os.close(old_fd)
-            os.fsync(out)
+            if native:
+                old_fd=os.open(FILE,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC,dir_fd=fd)
+                try:
+                    if stat_signature(os.fstat(old_fd))!=stat_signature(initially):
+                        raise ConflictError([()])
+                    try:
+                        native_storage.stage_manifest(old_fd,out,content)
+                    except OSError as exc:
+                        if exc.errno==errno.ESTALE:
+                            raise ConflictError([()]) from exc
+                        raise
+                finally:
+                    os.close(old_fd)
+            else:
+                stream.write(content)
+                stream.flush()
+                if os.fstat(out).st_gid != initially.st_gid:
+                    os.fchown(out, -1, initially.st_gid)
+                os.fchmod(out, stat.S_IMODE(initially.st_mode))
+                old_fd = os.open(FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+                try:
+                    for attr in os.listxattr(old_fd):
+                        val = os.getxattr(old_fd, attr)
+                        os.setxattr(out, attr, val)
+                finally:
+                    os.close(old_fd)
+                os.fsync(out)
             staged = os.fstat(out)
         cur, st = read_at(fd)
         if cur != expected or stat_signature(st) != stat_signature(initially):

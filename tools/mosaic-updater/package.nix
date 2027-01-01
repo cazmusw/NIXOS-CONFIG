@@ -8,6 +8,16 @@ let python = python3.withPackages (ps: [ ps.pygobject3 ]);
       cargoLock.lockFile = ./native/Cargo.lock;
       doCheck = true;
     };
+    nativeStorage = rustPlatform.buildRustPackage {
+      pname = "mosaic-updater-storage";
+      version = "0.3.0";
+      src = ./native-storage;
+      cargoLock.lockFile = ./native-storage/Cargo.lock;
+      doCheck = true;
+      postInstall = ''
+        test -f "$out/lib/libmosaic_updater_storage.so"
+      '';
+    };
     nativeShell = rustPlatform.buildRustPackage {
       pname = "mosaic-updater-shell";
       version = "0.3.0";
@@ -34,6 +44,8 @@ in stdenvNoCC.mkDerivation {
     bash ./install-runtime.sh "$PWD" ${../../versions} "$app"
     substituteInPlace "$app/native_runtime.py" \
       --replace-fail 'ENGINE = None  #' 'ENGINE = "${nativeCore}/bin/mosaic-updater-core"  #'
+    substituteInPlace "$app/native_runtime.py" \
+      --replace-fail 'STORAGE_LIBRARY = None  #' 'STORAGE_LIBRARY = "${nativeStorage}/lib/libmosaic_updater_storage.so"  #'
     ${lib.optionalString enableNativeWindow ''
     substituteInPlace "$app/native_runtime.py" \
       --replace-fail 'SHELL_LIBRARY = None  #' 'SHELL_LIBRARY = "${nativeShell}/lib/libmosaic_updater_shell.so"  #'
@@ -56,6 +68,7 @@ in stdenvNoCC.mkDerivation {
     ${python}/bin/python3 -I -B ${./check-installed.py.in} "$out/libexec/mosaic-updater" ${if enableNativeWindow then "native" else "stable"}
     ${python}/bin/python3 -I -B ${./qa/check-rust-release-queue.py} "$out/libexec/mosaic-updater"
     ${python}/bin/python3 -I -B ${./qa/check-rust-inventory-extension.py} "$out/libexec/mosaic-updater"
+    ${python}/bin/python3 -I -B ${./qa/check-rust-storage.py} "$out/libexec/mosaic-updater"
     popd
     runHook postInstallCheck
   '';
