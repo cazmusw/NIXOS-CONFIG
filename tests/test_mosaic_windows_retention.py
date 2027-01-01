@@ -49,6 +49,31 @@ class Integrity(unittest.TestCase):
         self.assertFalse(self.p.exists())
         self.assertTrue((self.home/"Source.exe").exists())
 
+    def test_reopening_installer_after_retirement_preserves_backup_and_uses_new_identity(self):
+        installer = self.home / "Source.exe"
+        installed = self.exe.relative_to(self.p)
+        old_file = self.exe.read_bytes()
+        old_installer = installer.read_bytes()
+        old_prefix = self.c.row(self.source)["prefix"]
+        backup = Path(retire(self.c, self.app, True))
+
+        with self.assertRaises(ValueError):
+            self.c.identity(installer, selected=old_prefix)
+        with self.assertRaises(ValueError):
+            self.c.identity(backup / installed)
+        new = self.c.identity(installer)
+        self.assertNotEqual(new, self.source)
+        self.assertNotEqual(self.c.row(new)["prefix"], old_prefix)
+        self.assertTrue(self.c.prefix(new).is_dir())
+        self.assertEqual(self.c.identity(installer), new)
+        moved = installer.rename(self.home / "Moved.exe")
+        self.assertEqual(self.c.identity(moved), new)
+        self.assertEqual(moved.read_bytes(), old_installer)
+        self.assertEqual((backup / installed).read_bytes(), old_file)
+        self.assertEqual(self.c.row(self.source)["status"], "retired")
+        self.assertEqual(self.c.row(self.app)["status"], "retired")
+        self.assertEqual(self.c.row(self.app)["prefix_path"], str(backup))
+
     def test_no_follow_changed_folder_or_hardlink(self):
         self.c.status(self.app,"uninstall-returned")
         other=self.exe.parent/"other.exe"

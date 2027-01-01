@@ -145,7 +145,8 @@ class Catalog:
                         self.checked(row["path"])
                         break
             pref = row["id"] if row else None
-            matches = self.db.execute("SELECT * FROM applications WHERE executable=? OR signature=? ORDER BY executable=? DESC",
+            # A retired row belongs to its backup, not to the next install of the same file.
+            matches = self.db.execute("SELECT * FROM applications WHERE status!='retired' AND (executable=? OR signature=?) ORDER BY executable=? DESC",
                                       (str(exe),sig,str(exe))).fetchall()
             for match in matches:
                 if pref and pref != match["prefix"]:
