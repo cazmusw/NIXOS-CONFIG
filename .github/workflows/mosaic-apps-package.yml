@@ -58,7 +58,12 @@ jobs:
       - name: Launch Store executable as a regular user inside NixOS test VM
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: |
-          test -r /dev/kvm && test -w /dev/kvm || { echo "::error::KVM unavailable on this runner. VM gate not verified."; exit 1; }
+          if test -r /dev/kvm && test -w /dev/kvm; then
+            echo "KVM device accessible to runner; QEMU may use acceleration."
+          else
+            echo "KVM unavailable to runner; actual NixOS guest will use the driver's software-emulation fallback."
+          fi
+          nix eval --no-update-lock-file --json .#checks.x86_64-linux.mosaic-updater-vm.config.rawTestDerivation.requiredSystemFeatures
           nix build --print-build-logs --no-link --no-update-lock-file .#checks.x86_64-linux.mosaic-updater-vm
       - name: Evaluate pinned version regression checks
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -71,10 +76,45 @@ jobs:
           bash tests/check-machine-profile.sh
           python3 -B tests/check-application-composition.py
       - name: Run existing and new Python tests, independently of VM outcome
+        id: python
         if: ${{ !cancelled() }}
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 -B -m unittest discover -s tests -v
+        run: |
+          python3 -VV
+          python3 -B -m unittest discover -s tests -v
+      - name: Checkout exact pre-Apps base for failure comparison
+        if: ${{ !cancelled() && steps.python.outcome == 'failure' }}
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 7611d54dc14202f9d370c4183a27f5254e513aeb
+          path: .mosaic-ci-baseline
+          persist-credentials: false
+      - name: Compare original Windows/Proton suites on the same runner, without reclassifying failures
+        if: ${{ !cancelled() && steps.python.outcome == 'failure' }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          baseline="$GITHUB_WORKSPACE/.mosaic-ci-baseline"
+          test "$(git -C "$baseline" rev-parse HEAD)" = 7611d54dc14202f9d370c4183a27f5254e513aeb
+          python3 -VV
+          # Identical runner, interpreter, test modules and launcher implementation.
+          # Print genuine failures for both revisions; never convert the full-suite failure to PASS.
+          for path in modules/applications/proton-launch.py modules/applications/windows tests/test_mosaic_windows_lifecycle.py tests/test_proton_launch.py; do
+            git diff --no-index --exit-code -- "$baseline/$path" "$GITHUB_WORKSPACE/$path"
+          done
+          result=0
+          for variant in "$baseline" "$GITHUB_WORKSPACE"; do
+            git -C "$variant" rev-parse HEAD
+            for pattern in test_mosaic_windows_lifecycle.py test_proton_launch.py; do
+              status=0
+              (cd "$variant" && python3 -B -m unittest discover -s tests -p "$pattern" -v) || status=$?
+              printf 'revision=%s suite=%s exit=%s\n' "$(git -C "$variant" rev-parse HEAD)" "$pattern" "$status"
+              if test "$status" != 0; then result=1; fi
+            done
+          done
+          exit "$result"
       - name: Lockfile and installer not modified during checks
         if: ${{ !cancelled() }}
         run: git diff --exit-code HEAD -- flake.lock install.sh

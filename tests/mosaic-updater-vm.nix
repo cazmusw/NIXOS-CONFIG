@@ -60,6 +60,10 @@ let
   '';
 in testers.runNixOSTest {
   name = "mosaic-updater-store-gtk";
+  # This is an ordinary GUI smoke, not a KVM-dependent hardware test.
+  # Keep the real NixOS guest assertions with the test driver's kvm:tcg fallback.
+  requiredFeatures.kvm = false;
+  qemu.forceAccel = false;
   nodes.machine = {
     # No wheel/admin or per-user authorization bypass. User path is only a disposable fixture.
     users.users.mosaic = { isNormalUser = true; createHome = true; };
