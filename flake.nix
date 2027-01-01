@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-chatgpt.url = "github:NixOS/nixpkgs/nixos-26.11";
-    vibeshell.url = "github:cazmusw/VibeShell?ref=agents/2026-12-30-171802-mosaic-desktop";
+    vibeshell.url = "github:cazmusw/VibeShell?ref=dot/vibeshell-architecture-20261221-115422-7911156828";
     # Add an independent nixpkgs input pinned to a commit here to pin one app.
   };
 
