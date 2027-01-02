@@ -76,8 +76,18 @@ let
     releaseToken raw.editor.buildNumber && b.isList raw.editor.mimeTypes &&
     b.all (s: b.isString s && b.match "[A-Za-z0-9.+-]+/[A-Za-z0-9.+_-]+" s != null) raw.editor.mimeTypes)
     "invalid editor release, URL, or MIME configuration" raw.editor;
+  validFrontend = g: let
+    source = x: b.match "https://[A-Za-z0-9._~%/:?&=+#,@-]+" x.url != null && validHash x.hash;
+  in b.isAttrs g && source g.source && source g.tool && validHash g.dependenciesHash &&
+    b.match "@?[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)?" g.workspace != null &&
+    b.isList g.directory && g.directory != [] && b.all releaseToken g.directory &&
+    b.all releaseToken g.prepare && safeName g.channel && safeName g.appDirectory &&
+    safeName g.sidecar && attr g.node && attr g.runtime &&
+    b.all (key: b.match "[A-Z_][A-Z_0-9]*" key != null && b.isString g.environment.${key})
+      (b.attrNames g.environment);
   local = b.mapAttrs (k: item: ensure (attr k && !(item ? recipe) &&
-    b.elem item.builder ["binaryBundle" "embeddedAppImage"] && safeName item.pname &&
+    b.elem item.builder ["binaryBundle" "embeddedAppImage" "linuxBinary"] && safeName item.pname &&
+    (!(item ? frontend) || (item.builder == "linuxBinary" && item ? desktop && validFrontend item.frontend)) &&
     releaseToken item.release.version && validHash item.release.hash &&
     b.match "https://[A-Za-z0-9._~%/:?&=+#,@{}-]+" item.urlTemplate != null)
     "invalid local builder: ${k}" item) raw.local;

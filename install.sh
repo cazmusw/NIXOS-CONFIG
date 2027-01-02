@@ -152,9 +152,16 @@ if [[ ! -S "$runtime/bus" ]]; then
   printf 'Обновление текущей сессии пропущено: шина пользователя %s недоступна.\n' "$desktop_user"
   exit 0
 fi
-if ! runuser -u "$desktop_user" -- env XDG_RUNTIME_DIR="$runtime" \
-  DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus" \
-  bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
+desktop_cmd=(runuser -u "$desktop_user" -- env XDG_RUNTIME_DIR="$runtime"
+  DBUS_SESSION_BUS_ADDRESS="unix:path:$runtime/bus")
+# UWSM reload sends SIGHUP to labwc without closing Wayland clients.
+labwc_unit=wayland-wm@labwc.desktop.service
+if "${desktop_cmd[@]}" systemctl --user is-active --quiet "$labwc_unit"; then
+  if ! "${desktop_cmd[@]}" systemctl --user reload "$labwc_unit"; then
+    printf 'Не удалось перечитать настройки labwc. Выполни labwc -r в текущем сеансе.\n' >&2
+  fi
+fi
+if ! "${desktop_cmd[@]}" bash -s -- "$system" < "$work_dir/config/restart-mosaic.sh"; then
   printf 'Поколение NixOS активировано. Ошибка обновления VibeShell в текущем сеансе.\n' >&2
   exit 1
 fi

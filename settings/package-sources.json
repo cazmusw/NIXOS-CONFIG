@@ -49,6 +49,12 @@
       "group": "desktop",
       "order": 7
     },
+    "cargo": {
+      "type": "package",
+      "source": "stable",
+      "group": "development",
+      "order": 49
+    },
     "celluloid": {
       "type": "package",
       "source": "stable",
@@ -118,6 +124,12 @@
       "source": "stable",
       "group": "development",
       "order": 4
+    },
+    "clippy": {
+      "type": "package",
+      "source": "stable",
+      "group": "development",
+      "order": 51
     },
     "cmake": {
       "type": "package",
@@ -367,7 +379,7 @@
     },
     "flameshot": {
       "type": "package",
-      "source": "stable",
+      "source": "unstable",
       "group": "graphics",
       "order": 1,
       "settings": {
@@ -571,7 +583,7 @@
       },
       "title": "Labwc",
       "settings": {
-        "rcXml": "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><decoration>server</decoration></core>\n  <theme>\n    <titlebar><layout>icon:iconify,max,close</layout></titlebar>\n  </theme>\n  <focus><followMouse>no</followMouse></focus>\n  <windowSwitcher preview=\"no\" outlines=\"no\" order=\"focus\">\n    <osd show=\"yes\" style=\"thumbnail\" output=\"focused\" thumbnailLabelFormat=\"%T\" />\n  </windowSwitcher>\n  <keyboard>\n    <default />\n    <keybind key=\"A-Tab\"><action name=\"NextWindow\" /></keybind>\n    <keybind key=\"A-S-Tab\"><action name=\"PreviousWindow\" /></keybind>\n    <keybind key=\"A-z\"><action name=\"Execute\" command=\"mosaic-overlay\" /></keybind>\n    <keybind key=\"Print\"><action name=\"Execute\" command=\"uwsm app -- flameshot gui\" /></keybind>\n    <keybind key=\"W-t\"><action name=\"Execute\" command=\"uwsm app -- alacritty\" /></keybind>\n    <keybind key=\"W-d\"><action name=\"Execute\" command=\"shellctl launcher\" /></keybind>\n    <keybind key=\"C-S-Escape\"><action name=\"Execute\" command=\"uwsm app -- mosaic-task-manager\" /></keybind>\n    <keybind key=\"W-q\"><action name=\"Close\" /></keybind>\n    <keybind key=\"W-h\"><action name=\"Iconify\" /></keybind>\n    <keybind key=\"W-m\"><action name=\"ToggleMaximize\" /></keybind>\n    <keybind key=\"W-f\"><action name=\"ToggleFullscreen\" /></keybind>\n    <keybind key=\"W-A-l\"><action name=\"Execute\" command=\"swaylock -f\" /></keybind>\n    <keybind key=\"XF86AudioRaiseVolume\"><action name=\"Execute\" command=\"wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+\" /></keybind>\n    <keybind key=\"XF86AudioLowerVolume\"><action name=\"Execute\" command=\"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-\" /></keybind>\n    <keybind key=\"XF86AudioMute\"><action name=\"Execute\" command=\"wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\" /></keybind>\n    <keybind key=\"XF86MonBrightnessUp\"><action name=\"Execute\" command=\"brightnessctl set +5%\" /></keybind>\n    <keybind key=\"XF86MonBrightnessDown\"><action name=\"Execute\" command=\"brightnessctl set 5%-\" /></keybind>\n\n  </keyboard>\n  <mouse>\n    <default />\n    <context name=\"Title\">\n      <mousebind button=\"Left\" action=\"DoubleClick\">\n        <action name=\"ToggleMaximize\" />\n      </mousebind>\n    </context>\n    <context name=\"Frame\">\n      <mousebind button=\"W-Left\" action=\"Drag\"><action name=\"Move\" /></mousebind>\n      <mousebind button=\"W-Right\" action=\"Drag\"><action name=\"Resize\" /></mousebind>\n    </context>\n  </mouse>\n  <libinput>\n    <device category=\"non-touch\">\n      <accelProfile>flat</accelProfile>\n      <pointerSpeed>0.0</pointerSpeed>\n    </device>\n    <device category=\"touchpad\">\n      <naturalScroll>yes</naturalScroll>\n    </device>\n  </libinput>\n</labwc_config>\n",
+        "rcXml": "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><decoration>server</decoration></core>\n  <theme>\n    <titlebar><layout>icon:iconify,max,close</layout></titlebar>\n  </theme>\n  <focus><followMouse>no</followMouse></focus>\n  <windowSwitcher preview=\"no\" outlines=\"no\" order=\"focus\">\n    <osd show=\"yes\" style=\"thumbnail\" output=\"focused\" thumbnailLabelFormat=\"%T\" />\n  </windowSwitcher>\n  <keyboard>\n    <default />\n    <keybind key=\"A-Tab\"><action name=\"NextWindow\" /></keybind>\n    <keybind key=\"A-S-Tab\"><action name=\"PreviousWindow\" /></keybind>\n    <keybind key=\"A-z\"><action name=\"Execute\" command=\"mosaic-overlay\" /></keybind>\n    <keybind key=\"Print\"><action name=\"Execute\" command=\"uwsm app -- flameshot gui\" /></keybind>\n    <keybind key=\"W-t\"><action name=\"Execute\" command=\"uwsm app -- alacritty\" /></keybind>\n    <keybind key=\"W-d\"><action name=\"Execute\" command=\"shellctl launcher\" /></keybind>\n    <keybind key=\"C-S-Escape\"><action name=\"Execute\" command=\"uwsm app -- mosaic-task-manager\" /></keybind>\n    <keybind key=\"W-q\"><action name=\"Close\" /></keybind>\n    <keybind key=\"W-h\"><action name=\"Iconify\" /></keybind>\n    <keybind key=\"W-m\"><action name=\"ToggleMaximize\" /></keybind>\n    <keybind key=\"W-A-l\"><action name=\"Execute\" command=\"swaylock -f\" /></keybind>\n    <keybind key=\"XF86AudioRaiseVolume\"><action name=\"Execute\" command=\"wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+\" /></keybind>\n    <keybind key=\"XF86AudioLowerVolume\"><action name=\"Execute\" command=\"wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-\" /></keybind>\n    <keybind key=\"XF86AudioMute\"><action name=\"Execute\" command=\"wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\" /></keybind>\n    <keybind key=\"XF86MonBrightnessUp\"><action name=\"Execute\" command=\"brightnessctl set +5%\" /></keybind>\n    <keybind key=\"XF86MonBrightnessDown\"><action name=\"Execute\" command=\"brightnessctl set 5%-\" /></keybind>\n\n  </keyboard>\n  <mouse>\n    <default />\n    <context name=\"Title\">\n      <mousebind button=\"Left\" action=\"DoubleClick\">\n        <action name=\"ToggleMaximize\" />\n      </mousebind>\n    </context>\n    <context name=\"Frame\">\n      <mousebind button=\"W-Left\" action=\"Drag\"><action name=\"Move\" /></mousebind>\n      <mousebind button=\"W-Right\" action=\"Drag\"><action name=\"Resize\" /></mousebind>\n    </context>\n  </mouse>\n  <libinput>\n    <device category=\"non-touch\">\n      <accelProfile>flat</accelProfile>\n      <pointerSpeed>0.0</pointerSpeed>\n    </device>\n    <device category=\"touchpad\">\n      <naturalScroll>yes</naturalScroll>\n    </device>\n  </libinput>\n</labwc_config>\n",
         "environment": "XKB_DEFAULT_LAYOUT=us,ru\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n",
         "background": "#1e1e2e"
       }
@@ -767,11 +779,17 @@
         "version": "2026.3.3"
       }
     },
-    "rustup": {
+    "rustc": {
       "type": "package",
       "source": "stable",
       "group": "development",
       "order": 3
+    },
+    "rustfmt": {
+      "type": "package",
+      "source": "stable",
+      "group": "development",
+      "order": 50
     },
     "samsung-unified-linux-driver": {
       "type": "package",
@@ -882,6 +900,18 @@
       "source": "stable",
       "group": "desktop",
       "order": 6
+    },
+    "wlrctl": {
+      "type": "package",
+      "source": "stable",
+      "group": "desktop",
+      "order": 11
+    },
+    "wtype": {
+      "type": "package",
+      "source": "stable",
+      "group": "desktop",
+      "order": 12
     },
     "xdg-desktop-portal-gtk": {
       "type": "package",
@@ -994,17 +1024,67 @@
       "homepage": "https://github.com/jesdga95/basalt",
       "license": "mit"
     },
-    "bb-ide": {
+    "larpcode": {
       "type": "local",
-      "order": 0,
-      "release": {
-        "version": "0.52.0",
-        "hash": "sha256-CvXYAGek/2Z6WFiT3efPBKArYg7dcy4YbsSX15oGzIc="
+      "order": 2,
+      "title": "LarpCode Desktop",
+      "builder": "linuxBinary",
+      "pname": "larpcode",
+      "runtimeLibraries": [
+        "stdenv.cc.cc.lib",
+        "zlib",
+        "openssl"
+      ],
+      "desktop": {
+        "name": "LarpCode",
+        "genericName": "AI coding assistant",
+        "icon": "larpcode",
+        "categories": [
+          "Development",
+          "IDE"
+        ],
+        "keywords": [
+          "LarpCode",
+          "Larp Code",
+          "AI",
+          "IDE"
+        ]
       },
-      "builder": "embeddedAppImage",
-      "pname": "bb",
-      "urlTemplate": "https://github.com/get-bb/bb/releases/download/desktop-v{version}/bb-{version}-x86_64.AppImage",
-      "iconSize": 1024
+      "release": {
+        "version": "1.1.2",
+        "hash": "sha256-TbTQJKXiPZg5iTY72AeFnzzGUDTARoC4fxZ5AqwS0ds="
+      },
+      "urlTemplate": "https://github.com/Tazmyan/LarpCode/releases/download/v{version}/larpcode-linux-x64",
+      "frontend": {
+        "source": {
+          "url": "https://codeload.github.com/Tazmyan/LarpCode/tar.gz/ba586fbc2db466284c4cec7ffa8bf2b978a2d34e",
+          "hash": "sha256-ryYJXhnVgVEve+r180f339vondZ2uiBzfBx+iXMIlLA="
+        },
+        "tool": {
+          "url": "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.4.4.tgz",
+          "hash": "sha256-k8paKr5F87ysbdVbr/i7BsSsgktw+JZQtU5ci4Db7xg="
+        },
+        "dependenciesHash": "sha256-TZkIUdZXOrjbzTAxxVxO8/hBamN88XJMbsrRpt1i9Ac=",
+        "workspace": "@opencode/desktop",
+        "directory": [
+          "packages",
+          "desktop"
+        ],
+        "channel": "prod",
+        "prepare": [
+          "copy-icons.ts",
+          "copy-metainfo.ts"
+        ],
+        "sidecar": "opencode-cli",
+        "appDirectory": "desktop-pkg",
+        "node": "nodejs",
+        "runtime": "electron",
+        "environment": {
+          "OPENCODE_CHANNEL": "prod",
+          "OPENCODE_VERSION": "{version}",
+          "LARPCODE_DESKTOP_DISTRIBUTION": "1"
+        }
+      }
     },
     "deckcraft": {
       "type": "appimage",

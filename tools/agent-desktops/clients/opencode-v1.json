@@ -1,0 +1,11 @@
+{
+  "mcp": {
+    "agent_desktops": {
+      "type": "local",
+      "command": [
+        "/home/catalyst/NIXOS-CONFIG/tools/agent-desktops/run",
+        "mcp"
+      ]
+    }
+  }
+}

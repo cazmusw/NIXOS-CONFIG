@@ -1,0 +1,5 @@
+{
+  "commands": ["bubblewrap", "wtype", "wlrctl"],
+  "typelibs": ["gtk4", "graphene", "glib", "gdk-pixbuf", "pango", "harfbuzz", "cairo", "gobject-introspection"],
+  "python": "python3Packages.pygobject3"
+}

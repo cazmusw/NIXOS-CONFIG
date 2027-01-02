@@ -1,0 +1,3 @@
+[mcp_servers.agent_desktops]
+command = "/home/catalyst/NIXOS-CONFIG/tools/agent-desktops/run"
+args = ["mcp"]

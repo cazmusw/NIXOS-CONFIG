@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agent_desktops": {
+      "type": "stdio",
+      "command": "/home/catalyst/NIXOS-CONFIG/tools/agent-desktops/run",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}

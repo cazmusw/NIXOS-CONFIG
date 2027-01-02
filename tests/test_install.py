@@ -94,7 +94,7 @@ case "$1" in
       *) exit 99 ;;
     esac
     ;;
-  daemon-reload|restart) ;;
+  daemon-reload|reload|restart) ;;
   *) exit 99 ;;
 esac
 """)
@@ -151,6 +151,7 @@ esac
         self.assertEqual(
             [command for command in commands if command.startswith('restart')],
             ['restart mosaic-services.service mosaic-shell.service'])
+        self.assertEqual(commands.count('reload wayland-wm@labwc.desktop.service'), 1)
         self.assertEqual(commands.count('daemon-reload'), 1)
         for name in ('mosaic-shell', 'mosaic-services'):
             override = self.runtime / f'systemd/user/{name}.service.d/90-nixos-config-install.conf'
@@ -161,7 +162,7 @@ esac
         self.start_user_bus()
         result = self.run_install(SUDO_USER='desktop-test-user', INACTIVE='3')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\nis-active --quiet mosaic-shell.service\n')
+        self.assertEqual((self.root / 'commands').read_text(), 'build\nswitch\nis-active --quiet wayland-wm@labwc.desktop.service\nis-active --quiet mosaic-shell.service\n')
 
     def test_root_install_refreshes_the_only_active_local_wayland_session(self):
         self.start_user_bus()
